@@ -3,8 +3,8 @@ package com.recompos.tracker.widget;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Build;
-import android.util.Log;
 
 import com.recompos.tracker.widget.core.AlarmPolicy;
 import com.recompos.tracker.widget.core.NextMidnight;
@@ -30,7 +30,18 @@ final class AlarmScheduler {
             if (AlarmPolicy.shouldRemainArmed(WidgetUpdater.totalWidgets(c))) arm(c);
             else cancel(c);
         } catch (RuntimeException e) {
-            Log.w(WidgetUpdater.TAG, "alarm reconcile failed", e);
+            DiagLog.error(c, "alarm reconcile", e);
+        }
+    }
+
+    /** Approximate: true while our PendingIntent exists (it is created on arm and cancelled with the last widget). */
+    static boolean isArmed(Context c) {
+        try {
+            Intent i = new Intent(c, WidgetRefreshReceiver.class).setAction(WidgetIntents.ACTION_REFRESH);
+            return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_NO_CREATE | WidgetIntents.immutableFlag()) != null;
+        } catch (RuntimeException e) {
+            DiagLog.error(c, "isArmed", e);
+            return false;
         }
     }
 

@@ -15,37 +15,51 @@ const randomId = () => {
   return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 };
 
-export function createPublisher(send, { sessionId = randomId(), now = () => Date.now(), forceThrottleMs = 2000 } = {}) {
+export function createPublisher(send, { sessionId = randomId(), now = () => Date.now(), forceThrottleMs = 2000, onResult = null } = {}) {
   let seq = 0;
   let inFlight = null;
   let pending = null; // { snapshot, force }
   let lastKey = null; // content of the last snapshot native confirmed
   let lastSendAt = -Infinity;
 
+  const report = (r) => {
+    try {
+      if (onResult) onResult(r);
+    } catch {
+      /* a status listener must never break publishing */
+    }
+  };
+
   const run = async () => {
     while (pending) {
-      const { snapshot, force } = pending;
+      const { snapshot, force, immediate } = pending;
       pending = null;
       const key = JSON.stringify(snapshot);
       const sameContent = key === lastKey;
-      const forced = force && now() - lastSendAt >= forceThrottleMs;
+      const forced = force && (immediate || now() - lastSendAt >= forceThrottleMs);
       if (sameContent && !forced) continue;
       try {
         seq += 1;
         lastSendAt = now();
         const res = await send({ ...snapshot, sessionId, seq });
+        report({ seq, accepted: res ? res.accepted : undefined, reason: res ? res.reason : undefined, widgets: res ? res.widgets : undefined });
         if (res && res.accepted === false) continue; // rejected or stale: not confirmed, so a later publish retries
         lastKey = key;
-      } catch {
-        /* native unavailable or failed: ignore, a later publish retries because lastKey is unchanged */
+      } catch (e) {
+        // never throws into the app, but the failure is REPORTED so it can be shown instead of hidden
+        report({ seq, error: String((e && e.message) || e) });
       }
     }
   };
 
   return {
     sessionId,
-    publish(snapshot, { force = false } = {}) {
-      pending = { snapshot, force: force || (pending ? pending.force : false) };
+    publish(snapshot, { force = false, immediate = false } = {}) {
+      pending = {
+        snapshot,
+        force: force || (pending ? pending.force : false),
+        immediate: immediate || (pending ? pending.immediate : false)
+      };
       if (!inFlight) {
         inFlight = run().finally(() => {
           inFlight = null;

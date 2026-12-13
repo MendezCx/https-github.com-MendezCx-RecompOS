@@ -3,19 +3,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 
 // A controllable fake of the native bridge: records what the app publishes and lets tests fire widget taps.
-const h = vi.hoisted(() => ({ available: true, sent: [], target: null, listeners: new Set(), failSend: false }));
+const h = vi.hoisted(() => ({ available: true, sent: [], target: null, listeners: new Set(), failSend: false, sendResult: null, launchError: null, nativeStatus: null }));
 vi.mock('../src/widgetBridge', () => ({
   bridge: {
     isAvailable: () => h.available,
     send: async (snap) => {
       if (h.failSend) throw new Error('native down');
       h.sent.push(snap);
-      return { accepted: true };
+      return h.sendResult || { accepted: true, widgets: 2 };
     },
+    status: async () => h.nativeStatus || { sdk: 34, proteinWidgets: 1, dashboardWidgets: 1, today: '2026-12-13', alarmArmed: true, snapshot: { date: '2026-12-13', seq: 3, hidden: false, protein: 24, calories: 120 } },
     consumeLaunchTarget: async () => {
+      if (h.launchError) return { error: h.launchError };
       const t = h.target;
       h.target = null;
-      return t;
+      return { target: t };
     },
     onLaunchTarget: async (cb) => {
       h.listeners.add(cb);
@@ -33,6 +35,7 @@ vi.mock('../src/photos', () => ({ savePhoto: vi.fn(), loadPhoto: vi.fn(), remove
 import App from '../src/App.jsx';
 import { todayStr, normalizeStore, emptyDay } from '../src/storage';
 import { addDays } from '../src/logic/dates';
+import { resetWidgetStatus } from '../src/widgetStatus';
 
 const T = todayStr();
 const Y = addDays(T, -1);
@@ -50,6 +53,10 @@ beforeEach(() => {
   h.target = null;
   h.listeners = new Set();
   h.failSend = false;
+  h.sendResult = null;
+  h.launchError = null;
+  h.nativeStatus = null;
+  resetWidgetStatus();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -202,5 +209,96 @@ describe('widget deep links', () => {
       [...h.listeners].forEach((cb) => cb()); // event fires again but there is nothing pending
     });
     expect(screen.getByText('Active Day Protocol')).toBeTruthy(); // not yanked back to Workout
+  });
+});
+
+describe('widget diagnostics (a broken connection must be visible, never silent)', () => {
+  const card = () => screen.getByText('Home-screen widgets').closest('div.bg-zinc-900');
+
+  it('shows Connected after native accepts a snapshot', async () => {
+    render(<App />);
+    await waitFor(() => expect(card().textContent).toMatch(/Connected/));
+    expect(card().textContent).toMatch(/accepted, 2 widget\(s\) on screen/);
+  });
+
+  it('shows the real error when the native call fails', async () => {
+    h.failSend = true;
+    render(<App />);
+    await waitFor(() => expect(card().textContent).toMatch(/Problem/));
+    expect(card().textContent).toMatch(/ERROR: native down/);
+  });
+
+  it('shows the reason when native rejects a snapshot', async () => {
+    h.sendResult = { accepted: false, reason: 'bad-date' };
+    render(<App />);
+    await waitFor(() => expect(card().textContent).toMatch(/rejected by native \(bad-date\)/));
+    expect(card().textContent).toMatch(/Problem/);
+  });
+
+  it('says so when a save failure is why nothing was sent', async () => {
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    try {
+      render(<App />);
+      await waitFor(() => expect(card().textContent).toMatch(/last save failed/));
+    } finally {
+      Storage.prototype.setItem = orig;
+    }
+  });
+
+  it('shows a deep-link failure instead of hiding it', async () => {
+    h.launchError = 'plugin is not implemented';
+    render(<App />);
+    await waitFor(() => expect(card().textContent).toMatch(/Last widget tap:.*ERROR plugin is not implemented/));
+  });
+
+  it('records which screen a widget tap opened', async () => {
+    h.target = 'nutrition';
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Log food')).toBeTruthy()); // the tap navigated to Nutrition
+    go('Dashboard'); // the diagnostics card lives on the Dashboard
+    await waitFor(() => expect(card().textContent).toMatch(/opened nutrition/));
+  });
+
+  it('"Send now" resends even when nothing changed, then shows what native sees', async () => {
+    render(<App />);
+    await waitFor(() => expect(h.sent.length).toBe(1));
+    fireEvent.click(screen.getByText('Send now'));
+    await waitFor(() => expect(h.sent.length).toBe(2), { timeout: 3000 });
+    await waitFor(() => expect(card().textContent).toMatch(/Widgets on screen: protein 1, dashboard 1/), { timeout: 3000 });
+    expect(card().textContent).toMatch(/Native snapshot: 2026-12-13, seq 3, 24g P, 120 kcal/);
+    expect(card().textContent).toMatch(/Midnight alarm: scheduled/);
+  });
+
+  it('reports a native status failure and surfaces the native last error', async () => {
+    h.nativeStatus = { sdk: 34, proteinWidgets: 0, dashboardWidgets: 0, today: '2026-12-13', alarmArmed: false, snapshot: null, lastError: 'render: IllegalStateException: boom' };
+    render(<App />);
+    fireEvent.click(screen.getByText('Check'));
+    await waitFor(() => expect(card().textContent).toMatch(/Native last error: render: IllegalStateException: boom/));
+    expect(card().textContent).toMatch(/none stored/);
+    expect(card().textContent).toMatch(/not scheduled/);
+  });
+
+  it('Copy puts the full diagnostics on the clipboard', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<App />);
+    await waitFor(() => expect(card().textContent).toMatch(/Connected/));
+    fireEvent.click(screen.getByText('Check'));
+    await waitFor(() => expect(card().textContent).toMatch(/Native snapshot/));
+    fireEvent.click(screen.getByText('Copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = writeText.mock.calls[0][0];
+    expect(text).toMatch(/RecompOS widget diagnostics/);
+    expect(text).toMatch(/last send: .*accepted/);
+    expect(text).toMatch(/native snapshot:/);
+  });
+
+  it('the card does not exist in a browser/PWA', async () => {
+    h.available = false;
+    render(<App />);
+    expect(screen.queryByText('Home-screen widgets')).toBeNull();
   });
 });

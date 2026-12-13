@@ -37,7 +37,7 @@ Install over the old APK to keep your data.
 ```
 npm test
 ```
-132 JS tests + 98 plain-Java widget-core tests (`npm run test:widget-core`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+147 JS tests + 98 plain-Java widget-core tests (`npm run test:widget-core`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
 the UI flows. They run in CI too, but never block the APK build.
 
 ## Gemini key

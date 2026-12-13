@@ -3,6 +3,7 @@ package com.recompos.tracker.widget;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -14,8 +15,12 @@ import com.recompos.tracker.widget.core.LaunchTarget;
 import com.recompos.tracker.widget.core.Snapshot;
 import com.recompos.tracker.widget.core.SnapshotValidator;
 
+import com.recompos.tracker.widget.core.DateKey;
+
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.TimeZone;
 
 /**
  * Capacitor bridge between the React app and native widgets.
@@ -32,6 +37,7 @@ public class WidgetBridgePlugin extends Plugin {
     @Override
     public void load() {
         // Cold start: the activity was launched by a widget tap.
+        Log.i(WidgetUpdater.TAG, "WidgetBridge plugin loaded");
         Activity a = getActivity();
         if (a != null) stash(a.getIntent());
     }
@@ -88,13 +94,45 @@ public class WidgetBridgePlugin extends Plugin {
             }
             ret.put("accepted", accepted);
             if (!accepted) ret.put("reason", "stale");
+            ret.put("widgets", WidgetUpdater.totalWidgets(app));
         } catch (JSONException e) {
             ret.put("accepted", false);
             ret.put("reason", "malformed");
         } catch (RuntimeException e) {
-            Log.w(WidgetUpdater.TAG, "publishSnapshot failed", e);
+            DiagLog.error(getContext().getApplicationContext(), "publishSnapshot", e);
             ret.put("accepted", false);
             ret.put("reason", "native-error");
+        }
+        call.resolve(ret);
+    }
+
+    /** What native can see right now. Used by the in-app diagnostics card. */
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context app = getContext().getApplicationContext();
+            ret.put("sdk", Build.VERSION.SDK_INT);
+            ret.put("proteinWidgets", WidgetUpdater.count(app, ProteinWidgetProvider.class));
+            ret.put("dashboardWidgets", WidgetUpdater.count(app, DashboardWidgetProvider.class));
+            ret.put("today", DateKey.of(System.currentTimeMillis(), TimeZone.getDefault()));
+            ret.put("alarmArmed", AlarmScheduler.isArmed(app));
+            String err = DiagLog.last(app);
+            if (err != null) ret.put("lastError", err);
+            Snapshot s = SnapshotStore.read(app);
+            if (s != null) {
+                JSObject o = new JSObject();
+                o.put("date", s.date);
+                o.put("seq", s.seq);
+                o.put("hidden", s.hidden);
+                if (!s.hidden) {
+                    o.put("protein", s.protein);
+                    o.put("calories", s.calories);
+                }
+                ret.put("snapshot", o);
+            }
+        } catch (RuntimeException e) {
+            ret.put("error", String.valueOf(e));
         }
         call.resolve(ret);
     }

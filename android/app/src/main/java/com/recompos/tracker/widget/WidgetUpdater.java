@@ -3,7 +3,6 @@ package com.recompos.tracker.widget;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
-import android.util.Log;
 import android.widget.RemoteViews;
 
 import com.recompos.tracker.widget.core.DateKey;
@@ -31,8 +30,18 @@ final class WidgetUpdater {
             for (Class<?> cls : PROVIDERS) total += m.getAppWidgetIds(new ComponentName(c, cls)).length;
             return total;
         } catch (RuntimeException e) {
-            Log.w(TAG, "could not count widgets", e);
+            DiagLog.error(c, "count widgets", e);
             return 0;
+        }
+    }
+
+    /** Instances of one provider. */
+    static int count(Context c, Class<?> provider) {
+        try {
+            return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, provider)).length;
+        } catch (RuntimeException e) {
+            DiagLog.error(c, "count", e);
+            return -1;
         }
     }
 
@@ -44,7 +53,7 @@ final class WidgetUpdater {
                 if (ids.length > 0) render(c, m, cls, ids);
             }
         } catch (RuntimeException e) {
-            Log.w(TAG, "updateAll failed", e);
+            DiagLog.error(c, "updateAll", e);
         }
     }
 
@@ -60,7 +69,7 @@ final class WidgetUpdater {
                 m.updateAppWidget(id, views);
             }
         } catch (RuntimeException e) {
-            Log.w(TAG, "render failed", e);
+            DiagLog.error(c, "render", e);
         }
     }
 }

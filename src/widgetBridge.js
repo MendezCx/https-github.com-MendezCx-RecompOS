@@ -25,13 +25,22 @@ export const bridge = {
     if (!isAvailable()) return { accepted: false, reason: 'web' };
     return WidgetBridge.publishSnapshot(snapshot);
   },
+  // Asks native what it can see (widgets on screen, stored snapshot, last native error). Never throws.
+  async status() {
+    if (!isAvailable()) return { error: 'not running as the Android app' };
+    try {
+      return await WidgetBridge.getStatus();
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  },
   async consumeLaunchTarget() {
     if (!isAvailable()) return null;
     try {
       const res = await WidgetBridge.consumeLaunchTarget();
-      return (res && res.target) || null;
-    } catch {
-      return null;
+      return { target: (res && res.target) || null };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
     }
   },
   // Fires when a widget opens the already-running app (works even if visibilitychange never fires).

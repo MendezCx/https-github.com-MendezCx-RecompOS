@@ -6,6 +6,7 @@ import { allExercises } from './data/exercises';
 import { removePhoto } from './photos';
 import { bridge } from './widgetBridge';
 import { createPublisher } from './widgetPublisher';
+import { recordPublish, recordSkip, recordLaunch } from './widgetStatus';
 import { buildSnapshot, validateLaunchTarget } from './logic/widgetSnapshot';
 
 const Ctx = createContext(null);
@@ -38,17 +39,22 @@ export function AppProvider({ children }) {
   storeRef.current = store;
   const saveOkRef = useRef(true);
   const publisherRef = useRef(null);
-  const publishWidgets = (force = false) => {
+  const publishWidgets = (force = false, immediate = false) => {
     try {
+      if (!bridge.isAvailable()) return; // browser/PWA: widgets do not exist
       // Never publish data that was not actually saved, and never throw into the app.
-      if (!saveOkRef.current || !bridge.isAvailable()) return;
-      if (!publisherRef.current) publisherRef.current = createPublisher((snap) => bridge.send(snap));
+      if (!saveOkRef.current) {
+        recordSkip('not published: the last save failed');
+        return;
+      }
+      if (!publisherRef.current) publisherRef.current = createPublisher((snap) => bridge.send(snap), { onResult: recordPublish });
       // Always the phone's real today, not the day being browsed.
-      publisherRef.current.publish(buildSnapshot(storeRef.current, todayStr()), { force });
-    } catch {
-      /* widgets are optional */
+      publisherRef.current.publish(buildSnapshot(storeRef.current, todayStr()), { force, immediate });
+    } catch (e) {
+      recordSkip(`publish crashed: ${String((e && e.message) || e)}`);
     }
   };
+  const publishWidgetsNow = () => publishWidgets(true, true);
 
   useEffect(() => {
     const ok = saveStore(store);
@@ -80,8 +86,12 @@ export function AppProvider({ children }) {
     let alive = true;
     let off = () => {};
     const go = async () => {
-      const target = validateLaunchTarget(await bridge.consumeLaunchTarget());
-      if (!alive || !target) return;
+      const res = await bridge.consumeLaunchTarget();
+      if (res && res.error) recordLaunch({ error: res.error });
+      const target = validateLaunchTarget(res && res.target);
+      if (!alive) return;
+      recordLaunch(target ? { target } : res && res.error ? { error: res.error } : {});
+      if (!target) return;
       setTab(target);
       setViewDate(todayStr()); // widgets show the real today, so land on today
     };
@@ -309,7 +319,7 @@ export function AppProvider({ children }) {
     saveTemplate, deleteTemplate, startTemplate, endTemplate,
     addPhotoMeta, deletePhoto,
     confirm, setConfirm, undo, doClear, handleUndo, toast, showToast,
-    rest, startRest, stopRest, addRest, saveFailed
+    rest, startRest, stopRest, addRest, saveFailed, publishWidgetsNow
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and below: keep everything as before, but never back up the widget snapshot. -->
+<!-- Android 11 and below: keep everything as before, but never back up the widget snapshot or its diagnostics. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="recompos_widget_snapshot_v1.xml" />
+    <exclude domain="sharedpref" path="recompos_widget_diag_v1.xml" />
 </full-backup-content>

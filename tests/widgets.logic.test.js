@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { buildSnapshot, validateLaunchTarget, WIDGET_TARGETS } from '../src/logic/widgetSnapshot';
 import { createPublisher } from '../src/widgetPublisher';
+import { describePublish, formatDiagnostics } from '../src/widgetStatus';
 import { normalizeStore, emptyDay } from '../src/storage';
 import { dayStats } from '../src/derived';
 import { addDays } from '../src/logic/dates';
@@ -154,5 +155,59 @@ describe('publisher', () => {
     const a = createPublisher(async () => ({}));
     const b = createPublisher(async () => ({}));
     expect(a.sessionId).not.toBe(b.sessionId);
+  });
+});
+
+describe('publisher reporting', () => {
+  const snap = (n) => ({ schemaVersion: 1, date: T, hidden: false, protein: n });
+
+  it('reports accepted, rejected and thrown outcomes instead of hiding them', async () => {
+    const results = [];
+    const send = vi.fn().mockResolvedValueOnce({ accepted: true, widgets: 2 }).mockResolvedValueOnce({ accepted: false, reason: 'bad-date' }).mockRejectedValueOnce(new Error('plugin is not implemented on android'));
+    const p = createPublisher(send, { onResult: (r) => results.push(r) });
+    await p.publish(snap(1));
+    await p.publish(snap(2));
+    await p.publish(snap(3));
+    expect(results[0]).toMatchObject({ accepted: true, widgets: 2, seq: 1 });
+    expect(results[1]).toMatchObject({ accepted: false, reason: 'bad-date', seq: 2 });
+    expect(results[2]).toMatchObject({ error: 'plugin is not implemented on android', seq: 3 });
+  });
+
+  it('a throwing status listener cannot break publishing', async () => {
+    const send = vi.fn(async () => ({ accepted: true }));
+    const p = createPublisher(send, { onResult: () => { throw new Error('listener bug'); } });
+    await p.publish(snap(1));
+    await p.publish(snap(2));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('immediate resend bypasses both the identical-content skip and the throttle', async () => {
+    const send = vi.fn(async () => ({ accepted: true }));
+    const p = createPublisher(send, { now: () => 5000, forceThrottleMs: 60000 });
+    await p.publish(snap(1));
+    await p.publish(snap(1), { force: true }); // throttled
+    expect(send).toHaveBeenCalledTimes(1);
+    await p.publish(snap(1), { force: true, immediate: true });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('diagnostics text', () => {
+  it('describes each outcome', () => {
+    expect(describePublish(null)).toBe('nothing sent yet');
+    expect(describePublish({ at: 1, error: 'boom' })).toMatch(/ERROR: boom/);
+    expect(describePublish({ at: 1, accepted: false, reason: 'stale' })).toMatch(/rejected by native \(stale\)/);
+    expect(describePublish({ at: 1, accepted: true, widgets: 0 })).toMatch(/accepted, 0 widget/);
+  });
+  it('builds a pasteable report including native state', () => {
+    const text = formatDiagnostics(
+      { lastPublish: { at: 1, accepted: true, widgets: 2 }, lastSkip: null, lastLaunch: { at: 1, target: 'nutrition' } },
+      { sdk: 34, proteinWidgets: 1, dashboardWidgets: 0, today: T, alarmArmed: true, snapshot: { date: T, seq: 2 }, lastError: null }
+    );
+    expect(text).toMatch(/android api: 34/);
+    expect(text).toMatch(/protein=1 dashboard=0/);
+    expect(text).toMatch(/opened nutrition/);
+    expect(text).toMatch(/native last error: none/);
+    expect(formatDiagnostics({ lastPublish: null, lastSkip: null, lastLaunch: null }, { error: 'x' })).toMatch(/native status ERROR: x/);
   });
 });

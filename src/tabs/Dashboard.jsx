@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, Target, TrendingUp, Settings as SettingsIcon } from 'lucide-react';
 import { Card, NumField, Empty } from '../components/ui';
+import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
 import { trendSeries, weeklyRate, weightSeries } from '../logic/trend';
@@ -162,6 +163,7 @@ export default function Dashboard() {
           </div>
         )}
       </Card>
+      <WidgetDiagnostics />
     </>
   );
 }

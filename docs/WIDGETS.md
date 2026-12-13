@@ -34,11 +34,25 @@ The alarm is cancelled when you remove the last RecompOS widget. `ACTION_DATE_CH
 used (not available to a closed app). No periodic polling, no exact-alarm permission.
 
 ## Tests
-* `npm test`: 132 JS tests (snapshot, publisher ordering/latest-wins/retry, deep links, privacy, midnight with the app
+* `npm test`: 147 JS tests (snapshot, publisher ordering/latest-wins/retry, deep links, privacy, midnight with the app
   open, save-failure, browser no-op, crashing native bridge), time frozen so a run cannot straddle midnight.
 * `npm run test:widget-core`: 98 plain-Java tests (publication gate, validation, DST/time-zone midnight maths, stale
   snapshots, view-model numbers, deep-link allowlist, alarm policy). Needs only a JDK.
 * Both are blocking in GitHub Actions; the APK uploads only after they pass and Gradle compiles.
+
+## Troubleshooting: widgets say "Open RecompOS to set up this widget"
+Open the app > Dashboard > scroll to **Home-screen widgets**. Tap **Send now**, then **Check**, then **Copy**.
+What the card says tells you where the chain breaks:
+
+| Card says | Meaning | Fix |
+|---|---|---|
+| No "Home-screen widgets" card at all | The installed app has old web code (only the Android files were applied) | Re-extract the whole zip over the repo, rebuild |
+| `ERROR: ... plugin is not implemented on android` | The native plugin is not registered (MainActivity not applied/compiled) | Check `MainActivity.java` registers `WidgetBridgePlugin` |
+| `rejected by native (reason)` | Native refused the snapshot; the reason says which field | Send the text to the developer |
+| `accepted, 0 widget(s) on screen` | Data arrived but native does not recognise the widgets as ours | Remove and re-add the widgets; check manifest receiver names |
+| `accepted, 2 widget(s)` and `Native snapshot` is present but the widget text is unchanged | Drawing failed | Read `Native last error` |
+| `Skipped: last save failed` | Storage is full or blocked, so nothing is published by design | Free space, back up from Export |
+| `Last widget tap: ERROR ...` | Deep-link channel is broken (same cause as the plugin row) | As above |
 
 ## UNVERIFIED (never run on a real phone or compiled against the real Android SDK)
 The Android classes in `android/app/src/main/java/com/recompos/tracker/widget/` (plugin, store, renderer, updater,
