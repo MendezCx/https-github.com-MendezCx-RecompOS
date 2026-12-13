@@ -9,7 +9,8 @@
     "android:init": "npm run build && npx cap add android && npx cap sync android",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:widget-core": "bash scripts/test-widget-core.sh"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",

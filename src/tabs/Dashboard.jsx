@@ -151,6 +151,10 @@ export default function Dashboard() {
                 Start rest timer after each set
               </label>
               <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input type="checkbox" checked={settings.widgetHideSensitive} onChange={(e) => setSetting('widgetHideSensitive', e.target.checked)} className="accent-emerald-500" />
+                Hide nutrition numbers on home-screen widgets
+              </label>
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={settings.showScore} onChange={(e) => setSetting('showScore', e.target.checked)} className="accent-emerald-500" />
                 Show recomp score in Progress
               </label>

@@ -289,7 +289,10 @@ describe('workout', () => {
   });
 
   it('rest timer extends and fires a vibration at zero', () => {
-    vi.useFakeTimers();
+    // tests/setup.js freezes Date; switch to fully fake timers from that same instant
+    const noon = new Date();
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: noon });
     const vib = vi.fn();
     Object.defineProperty(navigator, 'vibrate', { value: vib, configurable: true });
     seed({}, { settings: { restSeconds: 5 } });

@@ -16,6 +16,9 @@ with vibration, plate calculator, PR detection against your own history, per-lif
 write-up of summary stats only), optional Recomp Score, adaptive calorie estimate (asks before changing anything),
 muscle recovery guide, weekly sets per muscle group, protein calendar, private progress photos.
 
+**Home-screen widgets (Phase 1, read-only)** — 2×2 protein and 4×2 calorie/protein dashboard, local-first, refreshed after
+every successful save, deep-linked into the app. See `docs/WIDGETS.md` for how it works, its Android limits, and the device checklist.
+
 **Export** — Google Sheet rows, CSV, full JSON backup + restore. (Photos stay on the phone and are not in backups.)
 
 ## Build the APK in the cloud (no Android Studio)
@@ -34,7 +37,7 @@ Install over the old APK to keep your data.
 ```
 npm test
 ```
-88 tests: logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+132 JS tests + 98 plain-Java widget-core tests (`npm run test:widget-core`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
 the UI flows. They run in CI too, but never block the APK build.
 
 ## Gemini key

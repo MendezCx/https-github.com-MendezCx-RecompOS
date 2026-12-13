@@ -36,7 +36,9 @@ export const DEFAULT_SETTINGS = {
   plates: DEFAULT_PLATES,
   goalMode: 'recomp',
   showScore: true,
-  customExercises: []
+  customExercises: [],
+  // Home-screen widgets: when true, widgets receive NO nutrition numbers at all (not even stored natively).
+  widgetHideSensitive: false
 };
 
 export const emptyDay = () => ({

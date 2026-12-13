@@ -4,6 +4,9 @@ import { addDays } from './logic/dates';
 import { upsertFood } from './logic/foods';
 import { allExercises } from './data/exercises';
 import { removePhoto } from './photos';
+import { bridge } from './widgetBridge';
+import { createPublisher } from './widgetPublisher';
+import { buildSnapshot, validateLaunchTarget } from './logic/widgetSnapshot';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -30,9 +33,68 @@ export function AppProvider({ children }) {
   const [rest, setRest] = useState(null); // { endsAt, total }
 
   const [saveFailed, setSaveFailed] = useState(false);
+  // ---- home-screen widgets (one-way snapshot; the store above stays the only source of truth) ----
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const saveOkRef = useRef(true);
+  const publisherRef = useRef(null);
+  const publishWidgets = (force = false) => {
+    try {
+      // Never publish data that was not actually saved, and never throw into the app.
+      if (!saveOkRef.current || !bridge.isAvailable()) return;
+      if (!publisherRef.current) publisherRef.current = createPublisher((snap) => bridge.send(snap));
+      // Always the phone's real today, not the day being browsed.
+      publisherRef.current.publish(buildSnapshot(storeRef.current, todayStr()), { force });
+    } catch {
+      /* widgets are optional */
+    }
+  };
+
   useEffect(() => {
-    setSaveFailed(!saveStore(store)); // surfaced in the UI so a full or blocked phone never loses data silently
+    const ok = saveStore(store);
+    saveOkRef.current = ok;
+    setSaveFailed(!ok); // surfaced in the UI so a full or blocked phone never loses data silently
+    if (ok) publishWidgets(); // startup (first run of this effect) and every successful save
   }, [store]);
+
+  // Local date changed (midnight while the app is open): republish so widgets move to the new day.
+  useEffect(() => {
+    publishWidgets();
+  }, [today]);
+
+  // Foreground resume: resend (throttled) in case native missed something while we were away.
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== 'hidden') publishWidgets(true);
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+    };
+  }, []);
+
+  // Widget taps: cold start (consume once on mount) and warm start (native event). Allowlisted screens only.
+  useEffect(() => {
+    let alive = true;
+    let off = () => {};
+    const go = async () => {
+      const target = validateLaunchTarget(await bridge.consumeLaunchTarget());
+      if (!alive || !target) return;
+      setTab(target);
+      setViewDate(todayStr()); // widgets show the real today, so land on today
+    };
+    go();
+    bridge.onLaunchTarget(go).then((remove) => {
+      if (alive) off = remove;
+      else remove();
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
 
   // Roll over to the new day at midnight (only if you were looking at "today").
   useEffect(() => {

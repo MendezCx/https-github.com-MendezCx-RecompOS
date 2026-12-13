@@ -21,9 +21,10 @@ jobs:
         run: |
           npm install
           npm run build
-      - name: Run tests (does not block the APK build)
-        continue-on-error: true
+      - name: JS tests (blocking)
         run: npm test
+      - name: Widget core tests, plain Java 17 (blocking)
+        run: bash scripts/test-widget-core.sh
       - name: Sync Capacitor Android & assemble debug APK
         run: |
           npx cap sync android
