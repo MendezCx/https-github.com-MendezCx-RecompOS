@@ -21,9 +21,11 @@ jobs:
         run: |
           npm install
           npm run build
-      - name: Initialize Capacitor Android & assemble debug APK
+      - name: Run tests (does not block the APK build)
+        continue-on-error: true
+        run: npm test
+      - name: Sync Capacitor Android & assemble debug APK
         run: |
-          npx cap add android
           npx cap sync android
           cd android
           chmod +x gradlew

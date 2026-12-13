@@ -1,0 +1,218 @@
+import { todayStr as _today } from './logic/dates';
+import { DEFAULT_TEMPLATES, SEED_FOODS } from './data/exercises';
+import { DEFAULT_PLATES } from './logic/plates';
+import { isNewPr as _isNewPr, setScore as _setScore } from './logic/pr';
+import { upsertFood } from './logic/foods';
+
+// Everything lives under ONE key, keyed by date (YYYY-MM-DD). Additive over earlier versions:
+// older saves load fine and simply gain the new fields with defaults.
+const KEY = 'recompos_v3';
+const LEGACY_MEALS = 'recompos_meals_v2';
+const LEGACY_SETS = 'recompos_sets_v2';
+
+export const todayStr = _today;
+export const isNewPr = _isNewPr;
+export const setScore = _setScore;
+
+export const DEFAULT_SETTINGS = {
+  goalWeight: 161,
+  proteinFloor: 130,
+  proteinMax: 150,
+  // Lifetime totals from BEFORE you started using the app. Editable.
+  baseVol: 280397.5,
+  baseSets: 604,
+  dayTypes: {
+    'Single Session': { minCal: 1700, maxCal: 1900, desc: 'Standard single PPL session' },
+    'Two-a-Day': { minCal: 2100, maxCal: 2400, desc: 'Double session energy window' },
+    'Recovery / Sick Day': { minCal: 1900, maxCal: 2100, desc: 'Immune & CNS maintenance' },
+    'Rest Day': { minCal: 1700, maxCal: 1900, desc: 'Active recovery & recomp deficit' }
+  },
+  // v2 additions
+  restEnabled: true,
+  restSeconds: 90,
+  plannedSessions: 4,
+  increment: 5,
+  barWeight: 45,
+  plates: DEFAULT_PLATES,
+  goalMode: 'recomp',
+  showScore: true,
+  customExercises: []
+};
+
+export const emptyDay = () => ({
+  meals: [],
+  sets: [],
+  weight: '',
+  waist: '',
+  sleep: '',
+  soreness: {},
+  dayType: 'Single Session',
+  splitFocus: '',
+  templateId: ''
+});
+
+const readJSON = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const normalizeSettings = (s) => ({
+  ...DEFAULT_SETTINGS,
+  ...(s || {}),
+  dayTypes: { ...DEFAULT_SETTINGS.dayTypes, ...((s && s.dayTypes) || {}) },
+  plates: Array.isArray(s?.plates) && s.plates.length ? s.plates : DEFAULT_SETTINGS.plates,
+  customExercises: Array.isArray(s?.customExercises) ? s.customExercises : []
+});
+
+const normalizeDays = (days) => {
+  const out = {};
+  Object.entries(days || {}).forEach(([date, d]) => {
+    out[date] = {
+      ...emptyDay(),
+      ...d,
+      meals: Array.isArray(d?.meals) ? d.meals : [],
+      sets: Array.isArray(d?.sets) ? d.sets : [],
+      soreness: d && typeof d.soreness === 'object' && d.soreness ? d.soreness : {}
+    };
+  });
+  return out;
+};
+
+const seedFoods = () =>
+  SEED_FOODS.map((f, i) => ({ id: `seed-${i}`, kind: 'food', carbs: 0, fats: 0, uses: 0, lastUsed: '', ...f }));
+
+const GENERIC = new Set(['pasted meal estimate', 'scanned meal', 'meal']);
+
+// First run on this version: learn your frequent foods from meals you already logged, so the
+// frequent list and protein-gap ideas are useful on day one. Oldest first, so your latest macros win.
+export function foodsFromHistory(days) {
+  let foods = seedFoods();
+  Object.keys(days)
+    .sort()
+    .forEach((date) =>
+      days[date].meals.forEach((m) => {
+        if (m && m.name && !GENERIC.has(String(m.name).trim().toLowerCase())) foods = upsertFood(foods, m, date);
+      })
+    );
+  return foods;
+}
+
+export const normalizeStore = (raw) => {
+  const days = normalizeDays(raw?.days);
+  return {
+    days,
+    settings: normalizeSettings(raw?.settings),
+    foods: Array.isArray(raw?.foods) ? raw.foods : foodsFromHistory(days),
+    templates: Array.isArray(raw?.templates) && raw.templates.length ? raw.templates : DEFAULT_TEMPLATES,
+    photos: Array.isArray(raw?.photos) ? raw.photos : []
+  };
+};
+
+export function loadStore() {
+  const saved = readJSON(KEY);
+  if (saved && saved.days) return normalizeStore(saved);
+
+  // First run: pull over whatever the old flat v2 keys held, as "today".
+  const legacyMeals = readJSON(LEGACY_MEALS);
+  const legacySets = readJSON(LEGACY_SETS);
+  const days = {};
+  if ((legacyMeals && legacyMeals.length) || (legacySets && legacySets.length)) {
+    days[todayStr()] = {
+      ...emptyDay(),
+      meals: legacyMeals || [],
+      sets: legacySets || [],
+      weight: '161.0',
+      dayType: 'Recovery / Sick Day',
+      splitFocus: 'Rest / Recovery'
+    };
+  }
+  return normalizeStore({ days });
+}
+
+// Returns false when the phone refuses the write (storage full or blocked) so the app can warn you.
+export function saveStore(store) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---- Backup / restore (photos live on the device file system and are not part of the JSON) ----
+export const buildBackupJSON = (store) =>
+  JSON.stringify({ app: 'RecompOS', version: 4, exportedAt: new Date().toISOString(), ...store }, null, 2);
+
+const okNum = (v) => v !== null && v !== '' && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Backups are checked entry by entry, so a damaged or hand-edited file can never put text or negative
+// numbers into your totals. Checks adapted from the ChatGPT v1.2 update.
+export function parseBackupJSON(text) {
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch {
+    throw new Error('That file is not valid JSON.');
+  }
+  if (!obj || obj.app !== 'RecompOS' || !obj.days || typeof obj.days !== 'object' || Array.isArray(obj.days)) {
+    throw new Error('That does not look like a RecompOS backup.');
+  }
+  for (const [date, day] of Object.entries(obj.days)) {
+    if (!DATE_RE.test(date) || !day || !Array.isArray(day.meals) || !Array.isArray(day.sets)) {
+      throw new Error(`Invalid day in backup: ${date}`);
+    }
+    for (const m of day.meals) {
+      if (!m || typeof m.name !== 'string' || !okNum(m.calories) || !okNum(m.protein)) throw new Error(`Invalid meal in backup: ${date}`);
+    }
+    for (const st of day.sets) {
+      if (!st || typeof st.exercise !== 'string' || !okNum(st.weight) || !okNum(st.reps) || !okNum(st.volume)) {
+        throw new Error(`Invalid set in backup: ${date}`);
+      }
+    }
+  }
+  for (const key of ['foods', 'templates', 'photos']) {
+    if (obj[key] !== undefined && !Array.isArray(obj[key])) throw new Error(`Invalid ${key} list in backup.`);
+  }
+  for (const f of obj.foods || []) {
+    if (!f || typeof f.name !== 'string' || !okNum(f.calories) || !okNum(f.protein)) throw new Error('Invalid saved food in backup.');
+  }
+  return normalizeStore(obj);
+}
+
+// ---- CSV ----
+const csvCell = (v) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function buildCsv(store) {
+  const { days, settings } = store;
+  const header = [
+    'Date', 'Day_Type', 'Split_Focus', 'Total_Sets', 'Session_Vol_lbs', 'Cumulative_Vol_lbs',
+    'Calories', 'Protein_g', 'Target_Cal_Range', 'Protein_Floor_Check', 'Weight_lbs', 'Waist_in', 'Sleep_hrs', 'Meals'
+  ];
+  let cumulative = Number(settings.baseVol) || 0;
+  const rows = Object.keys(days)
+    .sort()
+    .filter((d) => days[d].sets.length || days[d].meals.length || days[d].weight || days[d].waist)
+    .map((date) => {
+      const d = days[date];
+      const vol = d.sets.reduce((a, s) => a + Number(s.volume || 0), 0);
+      cumulative += vol;
+      const cal = d.meals.reduce((a, m) => a + Number(m.calories || 0), 0);
+      const prot = d.meals.reduce((a, m) => a + Number(m.protein || 0), 0);
+      const win = settings.dayTypes[d.dayType];
+      return [
+        date, d.dayType, d.splitFocus, d.sets.length, vol.toFixed(1), cumulative.toFixed(1), cal, prot,
+        win ? `${win.minCal} - ${win.maxCal}` : '',
+        prot >= settings.proteinFloor ? `HIT (${settings.proteinFloor}g+)` : 'IN PROGRESS',
+        d.weight, d.waist, d.sleep, d.meals.map((m) => m.name).join('; ')
+      ];
+    });
+  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+}

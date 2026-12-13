@@ -1,23 +1,42 @@
-# RecompOS v1.1 — Hybrid Android APK & PWA Project
+# RecompOS v2.0 — personal recomp tracker (Android APK + PWA)
 
-This bundle contains the updated **Vite + React + Tailwind + Capacitor** project for **RecompOS** (`com.recompos.tracker`), now equipped with the **Quick Paste Estimate** smart parser so you can snap food photos in Gemini chat and paste the macro summary straight into the app.
+Vite + React + Tailwind + Capacitor. Local-first: all data lives on your phone. No accounts, ads, or subscriptions.
+`com.recompos.tracker`
 
----
+## What's inside
 
-## Option A: Build the `.apk` in the Cloud (Zero Local Android Studio Required)
+**Nutrition** — frequent foods (learned from what you log), saved meals, recipe builder, copy yesterday, protein-gap
+assistant, AI photo scan, describe-a-meal (Gemini), barcode lookup (Open Food Facts), paste parser. Every AI/barcode
+result goes through an editable review step, and your corrections are remembered.
 
-1. Push `RecompOS_Android_Project_Hybrid` to a private GitHub repository (`main` branch).
-2. Open the **Actions** tab on GitHub → select **Build RecompOS Android APK**.
-3. Download **`RecompOS-debug-apk`** directly from the workflow artifacts onto your Android phone.
+**Workout** — templates (Push/Pull/Legs, editable), "last time" numbers, double-progression suggestions, rest timer
+with vibration, plate calculator, PR detection against your own history, per-lift strength chart, edit any set.
 
----
+**Progress** — daily check-in (weight, waist, sleep, soreness), smoothed trend weight, weekly report (optional Gemini
+write-up of summary stats only), optional Recomp Score, adaptive calorie estimate (asks before changing anything),
+muscle recovery guide, weekly sets per muscle group, protein calendar, private progress photos.
 
-## Option B: Build the Android `.apk` Locally
+**Export** — Google Sheet rows, CSV, full JSON backup + restore. (Photos stay on the phone and are not in backups.)
 
-1. Extract this ZIP and open a terminal inside `RecompOS_Android_Project_Hybrid/`:
-   ```bash
-   npm install
-   npm run android:init
-   cd android && ./gradlew assembleDebug
-   ```
-2. Transfer `android/app/build/outputs/apk/debug/app-debug.apk` to your Android phone and tap to install.
+## Build the APK in the cloud (no Android Studio)
+Push to a private GitHub repo → **Actions** → *Build RecompOS Android APK* → download **RecompOS-debug-apk**.
+
+## Build locally
+```
+npm install
+npm run android:sync
+cd android && ./gradlew assembleDebug
+```
+`android/` is committed, so use `android:sync` (not `android:init`, which errors when the folder exists).
+Install over the old APK to keep your data.
+
+## Tests
+```
+npm test
+```
+88 tests: logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+the UI flows. They run in CI too, but never block the APK build.
+
+## Gemini key
+Paste your key in Nutrition (🔑). It is stored on the phone and sent only to Google in a request header.
+Model ID lives in `src/gemini.js`.
