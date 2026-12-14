@@ -52,7 +52,16 @@ export const DEFAULT_SETTINGS = {
   reminderEndHour: 20,
   // Backup reminder: when you last exported a backup, and a snooze for the nudge.
   lastBackupAt: '',
-  backupSnoozeUntil: ''
+  backupSnoozeUntil: '',
+  // Your Google Sheet: how far each tab has been pasted, and whether set rows get a "Total (date)" row like your sheet.
+  sheetDailyThrough: '',
+  sheetSetsThrough: '',
+  sheetTotalRows: true,
+  // Where you started, from your sheet's dashboard. Logged days add on top of these.
+  startWeight: 168,
+  startDate: '2026-10-26',
+  baseSessions: 28,
+  baseTwoADay: 11
 };
 
 export const emptyDay = () => ({
@@ -79,6 +88,8 @@ const readJSON = (key) => {
 };
 
 const hourOr = (v, d) => (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 23 && v !== '' && v !== null ? Number(v) : d);
+const dateOr = (v, d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : d);
+const countOr = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100000 && v !== '' && v !== null ? Math.round(Number(v)) : d);
 const normalizeSettings = (s) => ({
   ...DEFAULT_SETTINGS,
   ...(s || {}),
@@ -93,7 +104,14 @@ const normalizeSettings = (s) => ({
   reminderStartHour: hourOr(s?.reminderStartHour, 12),
   reminderEndHour: hourOr(s?.reminderEndHour, 20),
   lastBackupAt: typeof s?.lastBackupAt === 'string' ? s.lastBackupAt.slice(0, 30) : '',
-  backupSnoozeUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.backupSnoozeUntil || '')) ? s.backupSnoozeUntil : ''
+  backupSnoozeUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.backupSnoozeUntil || '')) ? s.backupSnoozeUntil : '',
+  sheetDailyThrough: dateOr(s?.sheetDailyThrough, ''),
+  sheetSetsThrough: dateOr(s?.sheetSetsThrough, ''),
+  sheetTotalRows: s?.sheetTotalRows === undefined ? true : !!s.sheetTotalRows,
+  startWeight: Number(s?.startWeight) >= 40 && Number(s?.startWeight) <= 700 ? Number(s.startWeight) : s?.startWeight === 0 ? 0 : 168,
+  startDate: dateOr(s?.startDate, '2026-10-26'),
+  baseSessions: countOr(s?.baseSessions, 28),
+  baseTwoADay: countOr(s?.baseTwoADay, 11)
 });
 
 // Body measurements other than waist (waist keeps its own field). Only known sites, only text values.

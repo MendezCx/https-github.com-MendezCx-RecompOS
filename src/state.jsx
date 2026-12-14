@@ -21,6 +21,9 @@ export const nowTime = () => new Date().toLocaleTimeString([], { hour: '2-digit'
 const GENERIC_NAMES = new Set(['pasted meal estimate', 'scanned meal', 'meal']);
 const num = (v) => Math.round(Number(v) || 0);
 
+// A short free-text note on a set ('failed 135', 'rest-pause', 'still sore'). Trimmed, one line, 80 characters.
+const cleanNote = (v) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+
 export function AppProvider({ children }) {
   const [store, setStore] = useState(loadStore);
   const { days, settings, foods, templates, photos } = store;
@@ -472,7 +475,7 @@ export function AppProvider({ children }) {
   const deleteFood = (id) => setStore((s) => ({ ...s, foods: s.foods.filter((f) => f.id !== id) }));
 
   // ---- sets ----
-  const logSet = ({ exercise, group, weight, reps, date }) => {
+  const logSet = ({ exercise, group, weight, reps, date, note }) => {
     const w = Number(weight) || 0;
     const r = Number(reps) || 0;
     if (r <= 0 || !exercise) return false;
@@ -487,7 +490,8 @@ export function AppProvider({ children }) {
         weight: w,
         reps: r,
         volume: w * r,
-        isPr: isNewPr(s.days, exercise, w, r, meta.pr)
+        isPr: isNewPr(s.days, exercise, w, r, meta.pr),
+        ...(cleanNote(note) ? { note: cleanNote(note) } : {})
       };
       return { ...s, days: { ...s.days, [target]: { ...cur, sets: [...cur.sets, set] } } };
     });
@@ -504,14 +508,17 @@ export function AppProvider({ children }) {
       const weight = Number(patch.weight ?? old.weight) || 0;
       const reps = Number(patch.reps ?? old.reps) || 0;
       const meta = allExercises(s.settings).find((e) => e.name === exercise) || { group: old.group, pr: 0 };
+      const { note: oldNote, ...rest } = old;
+      const note = patch.note !== undefined ? cleanNote(patch.note) : cleanNote(oldNote);
       const updated = {
-        ...old,
+        ...rest,
         exercise,
         group: meta.group || old.group,
         weight,
         reps,
         volume: weight * reps,
-        isPr: isNewPr(s.days, exercise, weight, reps, meta.pr, id)
+        isPr: isNewPr(s.days, exercise, weight, reps, meta.pr, id),
+        ...(note ? { note } : {})
       };
       return { ...s, days: { ...s.days, [viewDate]: { ...cur, sets: cur.sets.map((x) => (x.id === id ? updated : x)) } } };
     });

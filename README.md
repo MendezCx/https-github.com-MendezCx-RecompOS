@@ -38,7 +38,7 @@ Install over the old APK to keep your data.
 ```
 npm test
 ```
-399 JS tests + 504 plain-Java widget-core tests (`npm run test:widget-core`) + a 257-check native simulation (`npm run test:widget-sim`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+464 JS tests + 504 plain-Java widget-core tests (`npm run test:widget-core`) + a 257-check native simulation (`npm run test:widget-sim`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
 the UI flows. They run in CI too, but never block the APK build.
 
 ## Gemini key
@@ -47,3 +47,6 @@ Model ID lives in `src/gemini.js`.
 
 ## v2.5
 Snap a meal with a note that steers Gemini (dark in-app chooser), a four-section Progress tab (Body, Training, Review, Intake), body measurements, lift records and progression, direct/indirect weekly muscle sets, a weekly recomposition review, protein check-in notifications and a backup reminder. See `docs/V2.5.md`.
+
+## v2.6
+Built to sit next to your Google Sheet: rows paste in your sheet's exact column layout (including Steps, per-exercise set numbers and the Total row), a catch-up copy for every day your sheet is missing, benchmark rows, a note on each set, your exercises in the library, and lifetime stats with an editable starting point. See `docs/V2.6.md`.

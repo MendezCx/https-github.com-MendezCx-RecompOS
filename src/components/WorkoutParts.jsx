@@ -71,6 +71,7 @@ export function ExerciseCard({ spec, onEditSet }) {
           <span className="text-zinc-200">
             <span className="mr-2 font-mono text-zinc-500">#{i + 1}</span>
             {s.weight} lb × {s.reps}
+            {s.note && <span className="ml-2 italic text-zinc-500">&ldquo;{s.note}&rdquo;</span>}
             {s.isPr && (
               <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                 <Trophy className="h-2.5 w-2.5" /> PR
@@ -106,6 +107,7 @@ export function FreeLog({ onEditSet }) {
   const [ex, setEx] = useState(exercises[0].name);
   const [w, setW] = useState('');
   const [r, setR] = useState('');
+  const [note, setNote] = useState('');
   const [adding, setAdding] = useState(false);
   const [newEx, setNewEx] = useState({ name: '', group: MUSCLE_GROUPS[0] });
 
@@ -145,7 +147,10 @@ export function FreeLog({ onEditSet }) {
         className="grid grid-cols-[1fr_1fr_auto] gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (logSet({ exercise: ex, group: meta?.group, weight: w, reps: r })) setR('');
+          if (logSet({ exercise: ex, group: meta?.group, weight: w, reps: r, note })) {
+            setR('');
+            setNote('');
+          }
         }}
       >
         <input type="number" step="2.5" placeholder="Weight (lbs)" aria-label="Weight (lbs)" value={w} onChange={(e) => setW(e.target.value)} className={inputCls} />
@@ -153,6 +158,7 @@ export function FreeLog({ onEditSet }) {
         <Btn type="submit" variant="primary">
           <Plus className="h-4 w-4" /> Add Set
         </Btn>
+        <input aria-label="New set note" maxLength={80} placeholder="Note (optional): failed 135, rest-pause..." value={note} onChange={(e) => setNote(e.target.value)} className={`${inputCls} col-span-3`} />
       </form>
       <button type="button" className="text-[11px] text-zinc-400 underline underline-offset-2" onClick={() => setAdding(!adding)}>
         {adding ? 'Cancel' : '+ Add a custom exercise'}

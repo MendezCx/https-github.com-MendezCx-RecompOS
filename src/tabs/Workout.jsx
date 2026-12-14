@@ -104,6 +104,7 @@ export default function Workout() {
                   <div className="text-xs text-zinc-400">
                     {s.weight} lbs × {s.reps} reps = <span className="font-semibold text-emerald-400">{s.volume.toLocaleString()} lbs</span>
                   </div>
+                  {s.note && <div className="text-[11px] italic text-zinc-500">&ldquo;{s.note}&rdquo;</div>}
                 </div>
                 <button type="button" aria-label={`Edit set ${i + 1}`} onClick={() => setEdit(s)} className="p-1.5 text-zinc-500 hover:text-zinc-200">
                   <Pencil className="h-4 w-4" />

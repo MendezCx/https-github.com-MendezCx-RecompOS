@@ -4,6 +4,7 @@ import { Card, NumField, Empty, Btn } from '../components/ui';
 import { getWidgetStatus, subscribeWidgetStatus } from '../widgetStatus';
 import { bridge } from '../widgetBridge';
 import { backupStatus } from '../logic/backup';
+import { lifetimeStats } from '../logic/lifetime';
 import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
@@ -15,6 +16,7 @@ export default function Dashboard() {
   const app = useApp();
   const { day, days, settings, updateDay, setSetting, setDayTypeCal, setTab, setViewDate, setTrackSteps, syncSteps, store, today, backupNow, snoozeBackup, setProteinReminders } = app;
   const backup = backupStatus(store, today);
+  const life = lifetimeStats(store, today);
   const [backupMsg, setBackupMsg] = useState('');
   const [reminderMsg, setReminderMsg] = useState('');
   const [testMsg, setTestMsg] = useState('');
@@ -199,6 +201,30 @@ export default function Dashboard() {
         </div>
       </Card>
 
+      <Card title="Lifetime stats" right={<span className="text-xs text-zinc-400">{life.sessions} sessions{life.weeks ? ` in ${life.weeks} weeks` : ''}</span>}>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[
+            ['Avg session volume', life.avgSessionVol === null ? '–' : `${Math.round(life.avgSessionVol).toLocaleString()} lb`],
+            ['Avg sets / session', life.avgSetsPerSession === null ? '–' : life.avgSetsPerSession.toFixed(1)],
+            ['Avg volume / set', life.avgVolPerSet === null ? '–' : `${Math.round(life.avgVolPerSet).toLocaleString()} lb`],
+            ['Two-a-day sessions', life.twoADayPct === null ? '–' : `${life.twoADay} of ${life.sessions}`],
+            ['Two-a-day share', life.twoADayPct === null ? '–' : `${(life.twoADayPct * 100).toFixed(1)}%`],
+            ['Net weight change', life.netChange === null ? '–' : `${life.netChange > 0 ? '+' : ''}${life.netChange.toFixed(1)} lb`]
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-2">
+              <div className="text-[10px] text-zinc-500">{label}</div>
+              <div className="text-sm font-bold text-white">{value}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[10px] text-zinc-600">
+          {life.netChange === null
+            ? 'Log a weigh-in to see your change since you started.'
+            : `Started at ${life.startWeight.toFixed(1)} lb; trend weight now ${life.currentWeight.toFixed(1)} lb.`}{' '}
+          Counts your starting point plus everything logged here.
+        </p>
+      </Card>
+
       <Card title="Recent sessions">
         {history.rows.length === 0 ? (
           <Empty>Nothing logged yet. Your last 7 logged days will show up here.</Empty>
@@ -234,7 +260,16 @@ export default function Dashboard() {
               <NumField label="Starting lifetime lbs" value={settings.baseVol} step="0.5" onChange={(v) => setSetting('baseVol', v)} />
               <NumField label="Starting lifetime sets" value={settings.baseSets} onChange={(v) => setSetting('baseSets', v)} />
             </div>
-            <p className="text-[10px] text-zinc-500">&quot;Starting lifetime&quot; is your total from before you used the app. Logged days add on top.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <NumField label="Sessions before the app" value={settings.baseSessions} onChange={(v) => setSetting('baseSessions', Math.max(0, Math.round(v)))} />
+              <NumField label="Two-a-days before the app" value={settings.baseTwoADay} onChange={(v) => setSetting('baseTwoADay', Math.max(0, Math.round(v)))} />
+              <NumField label="Starting weight (lb)" value={settings.startWeight} step="0.5" onChange={(v) => setSetting('startWeight', v)} />
+              <label className="block text-[11px] text-zinc-400">
+                Start date
+                <input type="date" aria-label="Start date" value={settings.startDate} onChange={(e) => setSetting('startDate', e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </label>
+            </div>
+            <p className="text-[10px] text-zinc-500">&quot;Starting&quot; and &quot;before the app&quot; are your totals from before you used the app (your sheet&apos;s dashboard). Logged days add on top.</p>
             <div className="space-y-2">
               {names.map((name) => (
                 <div key={name} className="grid grid-cols-[1fr_5rem_5rem] items-end gap-2">

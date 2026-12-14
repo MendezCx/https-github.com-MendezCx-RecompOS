@@ -15,7 +15,24 @@ export const EXERCISE_LIBRARY = [
   { name: 'Hip Adductor', group: 'Legs', pr: 975 },
   { name: 'Hip Abductor', group: 'Legs', pr: 975 },
   { name: 'Cable Abs Crunches', group: 'Core / Abs', pr: 1120 },
-  { name: 'Hanging Leg Raises', group: 'Core / Abs', pr: 0 }
+  { name: 'Hanging Leg Raises', group: 'Core / Abs', pr: 0 },
+  // The rest of the lifts in your sheet's benchmarks table, named the way your daily notes and set log name them.
+  { name: 'Machine Chest Press', group: 'Chest', pr: 0 },
+  { name: 'Incline Bench Press', group: 'Chest', pr: 0 },
+  { name: 'Assisted Dips', group: 'Chest', pr: 0 },
+  { name: 'Deadlift', group: 'Back', pr: 0 },
+  { name: 'Chest-Supported Row', group: 'Back', pr: 0 },
+  { name: 'Shoulder Press', group: 'Shoulders', pr: 0 },
+  { name: 'Arnold Press', group: 'Shoulders', pr: 0 },
+  { name: 'Rear Delt Fly Machine', group: 'Shoulders', pr: 0 },
+  { name: 'Barbell Curl', group: 'Arms / Grip', pr: 0 },
+  { name: 'Short-Bar Curl', group: 'Arms / Grip', pr: 0 },
+  { name: 'EZ Preacher Curl', group: 'Arms / Grip', pr: 0 },
+  { name: 'Hammer Curl', group: 'Arms / Grip', pr: 0 },
+  { name: 'Farmer Carry', group: 'Arms / Grip', pr: 0 },
+  { name: 'Barbell Squat', group: 'Legs', pr: 0 },
+  { name: 'Leg Press', group: 'Legs', pr: 0 },
+  { name: 'Calf Raise', group: 'Legs', pr: 0 }
 ];
 
 export const MUSCLE_GROUPS = ['Chest', 'Shoulders', 'Arms / Grip', 'Back', 'Legs', 'Core / Abs'];
@@ -78,7 +95,8 @@ const SECONDARY_BY_NAME = {
   'Pec Fly Machine': ['Shoulders'],
   'Lat Pulldown': ['Arms / Grip'],
   'Seated Cable Row': ['Arms / Grip'],
-  'Hanging Leg Raises': ['Arms / Grip']
+  'Hanging Leg Raises': ['Arms / Grip'],
+  Deadlift: ['Legs', 'Arms / Grip']
 };
 
 // Explicit `secondary` on an exercise wins, then the table above, then a name-based guess for custom exercises.
