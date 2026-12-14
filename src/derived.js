@@ -26,3 +26,10 @@ export function dayStats(app) {
     cumulativeSets: (Number(settings.baseSets) || 0) + sum(all, (d) => d.sets.length)
   };
 }
+
+// Lifetime tonnage up to and including `date` (your starting baseline plus every set logged on or before that day).
+// The single-day export row needs this: for a past day it must not include later training.
+export function cumulativeVolAsOf(settings, days, date) {
+  const sum = (arr, f) => arr.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+  return (Number(settings.baseVol) || 0) + Object.keys(days).filter((d) => d <= date).reduce((a, d) => a + sum(days[d].sets, (x) => x.volume), 0);
+}

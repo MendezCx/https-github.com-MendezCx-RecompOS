@@ -43,6 +43,31 @@ export const bridge = {
       return { error: String((e && e.message) || e) };
     }
   },
+  // ---- protein check-in notifications (never throw) ----
+  async notificationStatus() {
+    if (!isAvailable()) return { permitted: false, unavailable: true };
+    try {
+      return await WidgetBridge.notificationStatus();
+    } catch (e) {
+      return { permitted: false, error: String((e && e.message) || e) };
+    }
+  },
+  async requestNotificationPermission() {
+    if (!isAvailable()) return { granted: false, unavailable: true };
+    try {
+      return await WidgetBridge.requestNotificationPermission();
+    } catch (e) {
+      return { granted: false, error: String((e && e.message) || e) };
+    }
+  },
+  async sendTestReminder() {
+    if (!isAvailable()) return { posted: false, unavailable: true };
+    try {
+      return await WidgetBridge.sendTestReminder();
+    } catch (e) {
+      return { posted: false, error: String((e && e.message) || e) };
+    }
+  },
   // ---- phone step sensor (all of these never throw) ----
   async stepsStatus() {
     if (!isAvailable()) return { sensor: false, permitted: false, needsPermission: false, unavailable: true };

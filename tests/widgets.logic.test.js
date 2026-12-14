@@ -45,7 +45,7 @@ describe('buildSnapshot', () => {
   it('hidden mode sends no nutrition or weight at all (only the non-sensitive workout block)', () => {
     const store = storeWith({ [T]: dayWith({ weight: '161.2', meals: meals(['Secret shake', 50, 300]) }) }, { widgetHideSensitive: true });
     const snap = buildSnapshot(store, T);
-    expect(Object.keys(snap).sort()).toEqual(['date', 'hidden', 'layout', 'schemaVersion', 'steps', 'workout']);
+    expect(Object.keys(snap).sort()).toEqual(['date', 'hidden', 'layout', 'reminders', 'schemaVersion', 'steps', 'workout']);
     expect(snap.hidden).toBe(true);
     const json = JSON.stringify(snap);
     expect(json).not.toMatch(/Secret|shake|161|protein|calories|staples|progress|trend/i);
@@ -61,7 +61,7 @@ describe('buildSnapshot', () => {
     // the logged meal's name only appears because it is now one of your saved foods (a quick-log button)
     expect(snap.staples.map((f) => f.name)).toContain('Super private snack');
     expect(snap.lastMeal).toEqual({ name: 'Super private snack', protein: 50, calories: 300, time: '' }); // the dashboard's last-meal strip
-    expect(Object.keys(snap).sort()).toEqual(['applied', 'calMax', 'calMin', 'calories', 'date', 'dayType', 'hidden', 'lastMeal', 'layout', 'proteinFloor', 'proteinMax', 'protein', 'progress', 'schemaVersion', 'staples', 'steps', 'workout'].sort());
+    expect(Object.keys(snap).sort()).toEqual(['applied', 'calMax', 'calMin', 'calories', 'date', 'dayType', 'hidden', 'lastMeal', 'layout', 'proteinFloor', 'proteinMax', 'protein', 'progress', 'reminders', 'schemaVersion', 'staples', 'steps', 'workout'].sort());
   });
 
   it('clamps garbage so native validation never rejects a good save', () => {
@@ -387,5 +387,20 @@ describe('steps and layout in settings, backups and exports', () => {
     const store = storeWith({ [T]: dayWith({ steps: 6000 }), [addDays(T, -1)]: dayWith({ steps: 10000 }) });
     expect(weeklyReport(store.days, T, store.settings).avgSteps).toBe(8000);
     expect(weeklyReport(storeWith().days, T, storeWith().settings).avgSteps).toBeNull();
+  });
+});
+
+describe('reminders block in the snapshot', () => {
+  it('defaults to off with a noon-to-eight window', () => {
+    expect(buildSnapshot(storeWith(), T).reminders).toEqual({ enabled: false, startHour: 12, endHour: 20 });
+  });
+  it('carries your choice', () => {
+    expect(buildSnapshot(storeWith({}, { proteinReminders: true, reminderStartHour: 8, reminderEndHour: 21 }), T).reminders).toEqual({ enabled: true, startHour: 8, endHour: 21 });
+  });
+  it('never sends an end before the start', () => {
+    expect(buildSnapshot(storeWith({}, { proteinReminders: true, reminderStartHour: 15, reminderEndHour: 9 }), T).reminders).toEqual({ enabled: true, startHour: 15, endHour: 15 });
+  });
+  it('is present in hidden mode too', () => {
+    expect(buildSnapshot(storeWith({}, { proteinReminders: true, widgetHideSensitive: true }), T).reminders.enabled).toBe(true);
   });
 });

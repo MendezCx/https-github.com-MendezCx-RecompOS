@@ -18,6 +18,9 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.recompos.tracker.widget.core.DateKey;
 import com.recompos.tracker.widget.core.IdRules;
+import com.recompos.tracker.widget.core.ReminderSchedule;
+import com.recompos.tracker.widget.core.ReminderState;
+import com.recompos.tracker.widget.core.RemindersConfig;
 import com.recompos.tracker.widget.core.LastMeal;
 import com.recompos.tracker.widget.core.LaunchTarget;
 import com.recompos.tracker.widget.core.OutboxEntry;
@@ -55,7 +58,8 @@ import java.util.TimeZone;
 @CapacitorPlugin(
         name = "WidgetBridge",
         permissions = {
-                @Permission(alias = "activity", strings = {"android.permission.ACTIVITY_RECOGNITION"})
+                @Permission(alias = "activity", strings = {"android.permission.ACTIVITY_RECOGNITION"}),
+                @Permission(alias = "notifications", strings = {"android.permission.POST_NOTIFICATIONS"})
         })
 public class WidgetBridgePlugin extends Plugin {
     private static final Object LOCK = new Object();
@@ -239,6 +243,53 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // ------------------------------------------------------------------ protein check-ins
+
+    @PluginMethod
+    public void notificationStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        Context app = getContext().getApplicationContext();
+        ret.put("permitted", ReminderNotifier.allowed(app));
+        ret.put("needsPermission", Build.VERSION.SDK_INT >= 33);
+        call.resolve(ret);
+    }
+
+    /** Asks for the notification permission (Android 13+). Older Android needs no prompt. Resolves {granted}. */
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        Context app = getContext().getApplicationContext();
+        try {
+            if (ReminderNotifier.allowed(app) || Build.VERSION.SDK_INT < 33) {
+                JSObject ret = new JSObject();
+                ret.put("granted", ReminderNotifier.allowed(app));
+                call.resolve(ret);
+                return;
+            }
+            requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+        } catch (RuntimeException e) {
+            DiagLog.error(app, "requestNotificationPermission", e);
+            JSObject ret = new JSObject();
+            ret.put("granted", false);
+            ret.put("error", String.valueOf(e));
+            call.resolve(ret);
+        }
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", ReminderNotifier.allowed(getContext().getApplicationContext()));
+        call.resolve(ret);
+    }
+
+    /** Shows a sample check-in right now so you can see the notification, the channel and the Log button work. */
+    @PluginMethod
+    public void sendTestReminder(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("posted", ReminderService.sendTest(getContext().getApplicationContext()));
+        call.resolve(ret);
+    }
+
     // ------------------------------------------------------------------ steps
 
     /** Can this phone count steps, and may we? No side effects. */
@@ -364,6 +415,16 @@ public class WidgetBridgePlugin extends Plugin {
             ret.put("today", DateKey.of(System.currentTimeMillis(), TimeZone.getDefault()));
             ret.put("alarmArmed", AlarmScheduler.isArmed(app));
             ret.put("outboxPending", OutboxStore.load(app).entries.size());
+            ret.put("notificationsAllowed", ReminderNotifier.allowed(app));
+            ret.put("reminderArmed", AlarmScheduler.isReminderArmed(app));
+            ReminderState rs = ReminderStore.load(app);
+            ret.put("reminderLast", rs.lastReason);
+            ret.put("reminderLastCheckAt", rs.lastCheckAt);
+            ret.put("reminderSentToday", rs.sentOn(DateKey.of(System.currentTimeMillis(), TimeZone.getDefault())));
+            Snapshot sn = SnapshotStore.read(app);
+            if (sn != null && sn.reminders != null && sn.reminders.enabled) {
+                ret.put("reminderNext", ReminderSchedule.nextCheck(System.currentTimeMillis(), TimeZone.getDefault(), sn.reminders.startHour, sn.reminders.endHour));
+            }
             ret.put("stepsSensor", StepSampler.hasSensor(app));
             ret.put("stepsPermitted", StepSampler.permitted(app));
             ret.put("stepTickArmed", AlarmScheduler.isTickArmed(app));
@@ -380,6 +441,7 @@ public class WidgetBridgePlugin extends Plugin {
                 o.put("hasWorkout", s.workout != null);
                 o.put("hasProgress", s.progress != null);
                 o.put("stepsEnabled", s.steps != null && s.steps.enabled);
+                o.put("remindersEnabled", s.reminders != null && s.reminders.enabled);
                 o.put("layout", s.layout);
                 if (!s.hidden) {
                     o.put("protein", s.protein);
@@ -417,7 +479,13 @@ public class WidgetBridgePlugin extends Plugin {
                 parseProgress(o.optJSONObject("progress")),
                 parseLastMeal(o.optJSONObject("lastMeal")),
                 parseSteps(o.optJSONObject("steps")),
-                o.optString("layout", "auto"));
+                o.optString("layout", "auto"),
+                parseReminders(o.optJSONObject("reminders")));
+    }
+
+    private static RemindersConfig parseReminders(JSONObject r) throws JSONException {
+        if (r == null) return null;
+        return new RemindersConfig(r.optBoolean("enabled", false), reqInt(r, "startHour"), reqInt(r, "endHour"));
     }
 
     private static LastMeal parseLastMeal(JSONObject m) throws JSONException {

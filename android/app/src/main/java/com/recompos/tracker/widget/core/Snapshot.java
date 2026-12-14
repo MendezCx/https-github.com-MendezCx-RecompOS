@@ -32,6 +32,7 @@ public final class Snapshot {
     public final LastMeal lastMeal;     // nullable; absent in hidden mode
     public final StepsConfig steps;     // nullable
     public final String layout;         // "auto" (default), "roomy" or "compact"
+    public final RemindersConfig reminders; // nullable
 
     public Snapshot(int schemaVersion, String sessionId, long seq, String date, boolean hidden,
                     String dayType, int protein, int proteinFloor, int proteinMax,
@@ -53,6 +54,15 @@ public final class Snapshot {
                     int calories, int calMin, int calMax,
                     String[] applied, Staple[] staples, WorkoutPlan workout, ProgressInfo progress,
                     LastMeal lastMeal, StepsConfig steps, String layout) {
+        this(schemaVersion, sessionId, seq, date, hidden, dayType, protein, proteinFloor, proteinMax, calories, calMin, calMax,
+                applied, staples, workout, progress, lastMeal, steps, layout, null);
+    }
+
+    public Snapshot(int schemaVersion, String sessionId, long seq, String date, boolean hidden,
+                    String dayType, int protein, int proteinFloor, int proteinMax,
+                    int calories, int calMin, int calMax,
+                    String[] applied, Staple[] staples, WorkoutPlan workout, ProgressInfo progress,
+                    LastMeal lastMeal, StepsConfig steps, String layout, RemindersConfig reminders) {
         this.schemaVersion = schemaVersion;
         this.sessionId = sessionId;
         this.seq = seq;
@@ -72,5 +82,6 @@ public final class Snapshot {
         this.lastMeal = lastMeal;
         this.steps = steps;
         this.layout = layout == null || layout.isEmpty() ? "auto" : layout;
+        this.reminders = reminders;
     }
 }

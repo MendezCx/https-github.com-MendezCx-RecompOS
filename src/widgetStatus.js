@@ -65,6 +65,7 @@ export function formatDiagnostics(js, native) {
       lines.push(`android api: ${native.sdk}`);
       lines.push(`widgets on screen: protein=${native.proteinWidgets} dashboard=${native.dashboardWidgets} workout=${native.workoutWidgets ?? '-'} progress=${native.progressWidgets ?? '-'} quicklog=${native.quickLogWidgets ?? '-'}`);
       lines.push(`widget outbox pending: ${native.outboxPending ?? '-'}`);
+      lines.push(`check-ins: alarm ${native.reminderArmed ? 'on' : 'off'}  notifications allowed: ${native.notificationsAllowed ?? '-'}  sent today: ${native.reminderSentToday ?? '-'}  last check: ${native.reminderLast || '-'}`);
       lines.push(`step sensor: ${native.stepsSensor ?? '-'}  permission: ${native.stepsPermitted ?? '-'}  steps today (native): ${native.stepsToday ?? '-'}  tick armed: ${native.stepTickArmed ?? '-'}`);
       lines.push(`phone date (native): ${native.today}`);
       lines.push(`native snapshot: ${native.snapshot ? JSON.stringify(native.snapshot) : 'NONE stored'}`);

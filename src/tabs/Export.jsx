@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download, Upload } from 'lucide-react';
 import { Btn, Card } from '../components/ui';
 import { useApp } from '../state';
-import { dayStats } from '../derived';
+import { dayStats, cumulativeVolAsOf } from '../derived';
 import { buildBackupJSON, buildCsv, parseBackupJSON, todayStr } from '../storage';
 import { saveAndShare } from '../exporter';
 
@@ -21,11 +21,11 @@ export default function Export() {
   const dailyRow = useMemo(() => {
     const notes = `${day.dayType} ${day.splitFocus} (${st.sessionSets} sets, ${st.sessionVol.toFixed(1)} lbs); ${st.protein}g protein / ${st.calories} kcal (${day.meals.map((m) => m.name).join(', ')})`;
     return [
-      viewDate, day.dayType, day.splitFocus, st.sessionSets, st.sessionVol.toFixed(1), st.cumulativeVol.toFixed(1), st.calories, st.protein,
+      viewDate, day.dayType, day.splitFocus, st.sessionSets, st.sessionVol.toFixed(1), cumulativeVolAsOf(store.settings, store.days, viewDate).toFixed(1), st.calories, st.protein,
       `${st.targetWindow.minCal.toLocaleString()} - ${st.targetWindow.maxCal.toLocaleString()}`,
       st.proteinHit ? `HIT (${st.proteinFloor}g+)` : 'IN PROGRESS', day.weight, notes
     ].join('\t');
-  }, [day, st, viewDate]);
+  }, [day, st, viewDate, store]);
 
   const liftRows = useMemo(
     () => day.sets.map((s, i) => [viewDate, s.exercise, s.group, i + 1, s.weight, s.reps, s.volume].join('\t')).join('\n'),
@@ -48,7 +48,7 @@ export default function Export() {
   };
   const shareBackup = async () => {
     try {
-      await saveAndShare(`RecompOS_backup_${todayStr()}.json`, buildBackupJSON(store), 'application/json');
+      await app.backupNow();
       flash('Backup ready.');
     } catch (e) {
       flash(`Backup failed: ${e.message}`);

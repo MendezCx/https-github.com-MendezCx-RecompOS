@@ -6,6 +6,6 @@ public class Plugin { public Context ctx; public AppCompatActivity activity; pub
   protected void notifyListeners(String e, JSObject d, boolean retain){events.add(e);}
   /** Simulates Capacitor: show the dialog, then call the named @PermissionCallback method with the same call. */
   protected void requestPermissionForAlias(String alias, PluginCall call, String callbackName){
-    requestedAliases.add(alias); androidx.core.content.ContextCompat.granted = userGrants;
+    requestedAliases.add(alias); androidx.core.content.ContextCompat.granted = userGrants; androidx.core.app.NotificationManagerCompat.enabled = userGrants;
     try { Method m = getClass().getDeclaredMethod(callbackName, PluginCall.class); m.setAccessible(true); m.invoke(this, call); }
     catch (Exception e) { throw new RuntimeException("PermissionCallback method not found: " + callbackName, e); } } }

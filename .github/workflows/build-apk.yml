@@ -17,6 +17,12 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - name: Tool versions (printed so a failure is easier to diagnose)
+        run: |
+          node --version
+          npm --version
+          java -version
+          javac -version
       - name: Install dependencies & build web bundle
         run: |
           npm install

@@ -90,13 +90,21 @@ export function pickStaples(store, max = 4) {
 // `today` MUST be the phone's real current day (todayStr()), never the day being browsed in the app.
 // `applied`: widget action ids the app has applied to its data that native has not yet cleared, so native
 // does not count them twice (snapshot totals already include them).
+// The last check can never be before the first one: a mixed-up pair is repaired here, so native never refuses the whole snapshot over it.
+const reminderBlock = (settings) => {
+  const startHour = clampInt(settings.reminderStartHour, 0, 23);
+  return { enabled: !!settings.proteinReminders, startHour, endHour: Math.max(startHour, clampInt(settings.reminderEndHour, 0, 23)) };
+};
+
 export function buildSnapshot(store, today, { applied = [] } = {}) {
   const { days, settings } = store;
   const workout = buildWorkout(store, today);
   // Step settings and the layout preference are not nutrition or weight, so they are sent even in hidden mode.
   const common = {
     steps: { enabled: !!settings.trackSteps, goal: clampInt(settings.stepGoal, 500, 200000) },
-    layout: ['auto', 'roomy', 'compact'].includes(settings.widgetLayout) ? settings.widgetLayout : 'auto'
+    layout: ['auto', 'roomy', 'compact'].includes(settings.widgetLayout) ? settings.widgetLayout : 'auto',
+    // Protein check-ins are computed natively from this snapshot, so they work with the app closed. They stay silent in hidden mode.
+    reminders: reminderBlock(settings)
   };
   if (settings.widgetHideSensitive) {
     return { schemaVersion: SNAPSHOT_SCHEMA, date: today, hidden: true, ...common, ...(workout ? { workout } : {}) };

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseMacroText} from '../src/nutrition.js';
+import {getInsights} from '../src/insights.js';
+import {parseBackupJSON,saveStore,buildBackupJSON,emptyDay,DEFAULT_SETTINGS} from '../src/storage.js';
+test('multiline meal',()=>assert.deepEqual(parseMacroText('Chicken and rice\nCalories: 550 kcal\nProtein: 45g\nCarbs: 60g'),[{name:'Chicken and rice',calories:550,protein:45}]));
+test('multiple meals and total',()=>assert.equal(parseMacroText('Chicken 200 kcal 30g protein\nRice 100 kcal 2g protein\nTotal: 300 kcal 32g protein').length,2));
+test('missing macro stays unknown',()=>assert.equal(parseMacroText('Rice 100 kcal')[0].protein,null));
+test('empty insights',()=>assert.equal(getInsights({},130,'2026-12-12').change,null));
+test('weekly averages',()=>{const days={};for(let i=1;i<=12;i++)days[`2026-12-${String(i).padStart(2,'0')}`]={...emptyDay(),weight:i<=5?165:163};assert.equal(getInsights(days,130,'2026-12-12').change,-2);});
+test('reject null backup',()=>assert.throws(()=>parseBackupJSON('{"app":"RecompOS","days":null}')));
+test('backup roundtrip',()=>{const store={days:{'2026-12-12':emptyDay()},settings:DEFAULT_SETTINGS};assert.deepEqual(parseBackupJSON(buildBackupJSON(store)),store);});
+test('storage failure reported',()=>{globalThis.localStorage={setItem(){throw Error('full')}};assert.equal(saveStore({}),false);});

@@ -15,6 +15,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class WidgetRefreshReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context context, Intent intent) {
+        if (intent != null && WidgetIntents.ACTION_REMINDER.equals(intent.getAction())) {
+            // A protein check-in: quick and synchronous (no sensor involved), then line up the next one.
+            try {
+                ReminderService.check(context);
+            } catch (RuntimeException e) {
+                DiagLog.error(context, "reminder check", e);
+            }
+            try {
+                AlarmScheduler.reconcile(context);
+            } catch (RuntimeException e) {
+                DiagLog.error(context, "reminder re-arm", e);
+            }
+            return;
+        }
         final PendingResult result = goAsync(); // the step reading is asynchronous: keep the receiver alive until it ends
         final AtomicBoolean finished = new AtomicBoolean(false);
         final Runnable finish = new Runnable() {

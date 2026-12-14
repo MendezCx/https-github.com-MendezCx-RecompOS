@@ -8,17 +8,19 @@ import android.os.Build;
 
 import com.recompos.tracker.widget.core.AlarmPolicy;
 import com.recompos.tracker.widget.core.NextMidnight;
+import com.recompos.tracker.widget.core.ReminderSchedule;
 import com.recompos.tracker.widget.core.Snapshot;
 
 import java.util.TimeZone;
 
 /**
- * Two inexact alarms, both cancelled when the last widget goes:
+ * Three inexact alarms (the first two are cancelled when the last widget goes; the third only while check-ins are on):
  *  1. MIDNIGHT: refreshes widgets for the new day. Non-waking normally; waking (one wake-up a day) while step tracking is on,
  *     so the step baseline is taken near midnight and the rollover is on time.
  *  2. STEP TICK: every ~30 minutes, NON-waking (delivered when you next wake the phone), only while tracking is on and a
  *     widget that shows steps exists. It reads the step counter once and stops listening.
- * Both use setAndAllowWhileIdle: inexact (Android may deliver up to about an hour late; more in Doze), no exact-alarm permission.
+ *  3. PROTEIN CHECK-IN: the next of your chosen check times, waking the phone (a few times a day at most), only while turned on and not hidden.
+ * All use setAndAllowWhileIdle: inexact (Android may deliver up to about an hour late; more in Doze), no exact-alarm permission.
  */
 final class AlarmScheduler {
     private static final long OFFSET_MS = 5_000L;
@@ -35,6 +37,8 @@ final class AlarmScheduler {
             else cancelMidnight(c);
             if (AlarmPolicy.shouldTickSteps(steps, WidgetUpdater.count(c, DashboardWidgetProvider.class))) armTick(c);
             else cancelTick(c);
+            if (snap != null && snap.reminders != null && AlarmPolicy.shouldRemind(snap.reminders.enabled, snap.hidden)) armReminder(c, snap.reminders.startHour, snap.reminders.endHour);
+            else cancelReminder(c);
         } catch (RuntimeException e) {
             DiagLog.error(c, "alarm reconcile", e);
         }
@@ -45,6 +49,10 @@ final class AlarmScheduler {
         return exists(c, WidgetIntents.ACTION_REFRESH);
     }
 
+    static boolean isReminderArmed(Context c) {
+        return exists(c, WidgetIntents.ACTION_REMINDER);
+    }
+
     static boolean isTickArmed(Context c) {
         return exists(c, WidgetIntents.ACTION_STEP_TICK);
     }
@@ -52,7 +60,7 @@ final class AlarmScheduler {
     private static boolean exists(Context c, String action) {
         try {
             Intent i = new Intent(c, WidgetRefreshReceiver.class).setAction(action);
-            int request = WidgetIntents.ACTION_STEP_TICK.equals(action) ? 1 : 0;
+            int request = WidgetIntents.ACTION_STEP_TICK.equals(action) ? 1 : WidgetIntents.ACTION_REMINDER.equals(action) ? 2 : 0;
             return PendingIntent.getBroadcast(c, request, i, PendingIntent.FLAG_NO_CREATE | WidgetIntents.immutableFlag()) != null;
         } catch (RuntimeException e) {
             DiagLog.error(c, "isArmed", e);
@@ -83,6 +91,20 @@ final class AlarmScheduler {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         set(am, AlarmManager.RTC, System.currentTimeMillis() + AlarmPolicy.STEP_TICK_MS, WidgetIntents.stepTick(c));
+    }
+
+    /** Next protein check-in. Wakes the phone (three or four wake-ups a day at most) so it arrives on time, like any reminder. */
+    private static void armReminder(Context c, int start, int end) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        set(am, AlarmManager.RTC_WAKEUP, ReminderSchedule.nextCheck(System.currentTimeMillis(), TimeZone.getDefault(), start, end), WidgetIntents.reminder(c));
+    }
+
+    private static void cancelReminder(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent pi = WidgetIntents.reminder(c);
+        if (am != null) am.cancel(pi);
+        pi.cancel();
     }
 
     private static void cancelTick(Context c) {

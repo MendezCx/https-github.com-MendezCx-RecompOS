@@ -45,7 +45,14 @@ export const DEFAULT_SETTINGS = {
   trackSteps: false,
   stepGoal: 8000,
   // Home-screen widget layout: 'auto' picks by the size your launcher gives each widget; or force 'roomy' / 'compact'.
-  widgetLayout: 'auto'
+  widgetLayout: 'auto',
+  // Protein check-in notifications (OFF until you turn them on). Hours are 24h local time.
+  proteinReminders: false,
+  reminderStartHour: 12,
+  reminderEndHour: 20,
+  // Backup reminder: when you last exported a backup, and a snooze for the nudge.
+  lastBackupAt: '',
+  backupSnoozeUntil: ''
 };
 
 export const emptyDay = () => ({
@@ -56,6 +63,7 @@ export const emptyDay = () => ({
   sleep: '',
   soreness: {},
   steps: 0,
+  body: {},
   dayType: 'Single Session',
   splitFocus: '',
   templateId: ''
@@ -70,6 +78,7 @@ const readJSON = (key) => {
   }
 };
 
+const hourOr = (v, d) => (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 23 && v !== '' && v !== null ? Number(v) : d);
 const normalizeSettings = (s) => ({
   ...DEFAULT_SETTINGS,
   ...(s || {}),
@@ -79,9 +88,21 @@ const normalizeSettings = (s) => ({
   widgetStapleIds: Array.isArray(s?.widgetStapleIds) ? s.widgetStapleIds.filter((x) => typeof x === 'string').slice(0, 4) : [],
   trackSteps: !!s?.trackSteps,
   stepGoal: Number.isFinite(Number(s?.stepGoal)) && Number(s.stepGoal) > 0 ? Math.min(200000, Math.round(Number(s.stepGoal))) : 8000,
-  widgetLayout: ['auto', 'roomy', 'compact'].includes(s?.widgetLayout) ? s.widgetLayout : 'auto'
+  widgetLayout: ['auto', 'roomy', 'compact'].includes(s?.widgetLayout) ? s.widgetLayout : 'auto',
+  proteinReminders: !!s?.proteinReminders,
+  reminderStartHour: hourOr(s?.reminderStartHour, 12),
+  reminderEndHour: hourOr(s?.reminderEndHour, 20),
+  lastBackupAt: typeof s?.lastBackupAt === 'string' ? s.lastBackupAt.slice(0, 30) : '',
+  backupSnoozeUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.backupSnoozeUntil || '')) ? s.backupSnoozeUntil : ''
 });
 
+// Body measurements other than waist (waist keeps its own field). Only known sites, only text values.
+export const BODY_KEYS = ['chest', 'hips', 'arm', 'thigh', 'neck'];
+const cleanBody = (b) => {
+  const out = {};
+  if (b && typeof b === 'object') BODY_KEYS.forEach((k) => { if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') out[k] = String(b[k]).slice(0, 8); });
+  return out;
+};
 const normalizeDays = (days) => {
   const out = {};
   Object.entries(days || {}).forEach(([date, d]) => {
@@ -91,7 +112,8 @@ const normalizeDays = (days) => {
       meals: Array.isArray(d?.meals) ? d.meals : [],
       sets: Array.isArray(d?.sets) ? d.sets : [],
       soreness: d && typeof d.soreness === 'object' && d.soreness ? d.soreness : {},
-      steps: Number.isFinite(Number(d?.steps)) && Number(d.steps) > 0 ? Math.round(Number(d.steps)) : 0
+      steps: Number.isFinite(Number(d?.steps)) && Number(d.steps) > 0 ? Math.round(Number(d.steps)) : 0,
+      body: cleanBody(d?.body)
     };
   });
   return out;
@@ -216,12 +238,12 @@ export function buildCsv(store) {
   const { days, settings } = store;
   const header = [
     'Date', 'Day_Type', 'Split_Focus', 'Total_Sets', 'Session_Vol_lbs', 'Cumulative_Vol_lbs',
-    'Calories', 'Protein_g', 'Target_Cal_Range', 'Protein_Floor_Check', 'Weight_lbs', 'Waist_in', 'Sleep_hrs', 'Steps', 'Meals'
+    'Calories', 'Protein_g', 'Target_Cal_Range', 'Protein_Floor_Check', 'Weight_lbs', 'Waist_in', 'Chest_in', 'Hips_in', 'Arm_in', 'Thigh_in', 'Neck_in', 'Sleep_hrs', 'Steps', 'Meals'
   ];
   let cumulative = Number(settings.baseVol) || 0;
   const rows = Object.keys(days)
     .sort()
-    .filter((d) => days[d].sets.length || days[d].meals.length || days[d].weight || days[d].waist || days[d].steps)
+    .filter((d) => days[d].sets.length || days[d].meals.length || days[d].weight || days[d].waist || days[d].steps || Object.keys(days[d].body || {}).length)
     .map((date) => {
       const d = days[date];
       const vol = d.sets.reduce((a, s) => a + Number(s.volume || 0), 0);
@@ -233,7 +255,7 @@ export function buildCsv(store) {
         date, d.dayType, d.splitFocus, d.sets.length, vol.toFixed(1), cumulative.toFixed(1), cal, prot,
         win ? `${win.minCal} - ${win.maxCal}` : '',
         prot >= settings.proteinFloor ? `HIT (${settings.proteinFloor}g+)` : 'IN PROGRESS',
-        d.weight, d.waist, d.sleep, d.steps || '', d.meals.map((m) => m.name).join('; ')
+        d.weight, d.waist, d.body?.chest || '', d.body?.hips || '', d.body?.arm || '', d.body?.thigh || '', d.body?.neck || '', d.sleep, d.steps || '', d.meals.map((m) => m.name).join('; ')
       ];
     });
   return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');

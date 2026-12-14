@@ -31,6 +31,7 @@ public class WidgetActionReceiver extends BroadcastReceiver {
             } else {
                 return;
             }
+            if (intent.getIntExtra(WidgetIntents.EXTRA_NOTIF_ID, 0) != 0) ReminderNotifier.dismiss(context); // the check-in did its job
             WidgetUpdater.updateAll(context);          // every widget reflects the tap immediately
             WidgetBridgePlugin.notifyOutboxChanged();  // if the app is open it drains right away
         } catch (RuntimeException e) {

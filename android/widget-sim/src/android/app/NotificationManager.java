@@ -1,0 +1,1 @@
+package android.app; import java.util.*; public class NotificationManager { public static final int IMPORTANCE_DEFAULT = 3; public final Map<String,NotificationChannel> channels = new HashMap<>(); public void createNotificationChannel(NotificationChannel c){ channels.put(c.id, c); } }

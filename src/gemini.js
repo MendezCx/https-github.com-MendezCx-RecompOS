@@ -59,13 +59,34 @@ const cleanItem = (p) => ({
   fats: Math.round(Number(p?.fats) || 0)
 });
 
-export async function mealFromImage(base64, format = 'jpeg') {
+// A food photo, optionally with the person's own note about what is in it ("carne asada and 3 eggs").
+// The note says WHAT the food is; the photo is used for portion sizes and anything the note left out.
+// Returns one item per distinct food so each can be corrected separately. Saved foods are reused exactly.
+export async function mealsFromImage(base64, format = 'jpeg', hint = '', savedFoods = []) {
+  const note = String(hint || '').replace(/[\r\n"]+/g, ' ').trim().slice(0, 300);
+  const known = savedFoods
+    .slice(0, 40)
+    .map((f) => `${f.name} = ${f.calories} kcal, ${f.protein}g protein`)
+    .join('\n');
   const text = await generate([
-    { text: 'Analyze this food photo and estimate total nutrition. Return ONLY valid JSON with no markdown formatting: {"name": "Short Meal Name", "calories": 0, "protein": 0, "carbs": 0, "fats": 0}' },
+    {
+      text:
+        'Analyze this food photo and estimate nutrition. Return ONLY a JSON array with one object per distinct food on the plate: ' +
+        '[{"name":"Short Name","calories":0,"protein":0,"carbs":0,"fats":0}]. ' +
+        (note
+          ? `The person says this photo contains: "${note}". Treat that as what the food IS and do not contradict it. Use the photo to judge portion sizes, and also include anything clearly visible that they did not mention. `
+          : '') +
+        (known ? `If an item matches one of the user's saved foods, use these exact values:\n${known}\n` : '')
+    },
     { inline_data: { mime_type: `image/${format || 'jpeg'}`, data: base64 } }
   ]);
   const parsed = parseJsonLoose(text);
-  return cleanItem(Array.isArray(parsed) ? parsed[0] : parsed);
+  return (Array.isArray(parsed) ? parsed : [parsed]).map(cleanItem);
+}
+
+// Kept for older callers: a single combined item.
+export async function mealFromImage(base64, format = 'jpeg') {
+  return (await mealsFromImage(base64, format))[0];
 }
 
 // Describe a meal in plain words. Saved foods are passed along so exact known values are reused.

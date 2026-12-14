@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { Camera as CameraIcon, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
+import { PhotoSourceButtons } from './PhotoPick';
 import { Btn, Card, Empty, inputCls } from './ui';
 import { Bar, LineChart } from './charts';
 import { useApp, uid } from '../state';
@@ -11,7 +11,6 @@ import { estimateTdee, recommendTargets, GOAL_MODES } from '../logic/tdee';
 import { recoveryStatus } from '../logic/recovery';
 import { recompScore } from '../logic/score';
 import { weeklyReport } from '../logic/weekly';
-import { compareWeeks } from '../logic/volume';
 import { savePhoto, loadPhoto } from '../photos';
 import { explainWeek, getKey } from '../gemini';
 
@@ -301,36 +300,6 @@ export function RecoveryCard() {
 }
 
 // ---------- Weekly muscle volume ----------
-export function VolumeCard() {
-  const { days, today } = useApp();
-  const w = useMemo(() => compareWeeks(days, today), [days, today]);
-  const groups = MUSCLE_GROUPS.filter((g) => w.thisWeek[g] || w.prevWeek[g]);
-  const max = Math.max(1, ...groups.flatMap((g) => [w.thisWeek[g]?.sets || 0, w.prevWeek[g]?.sets || 0]));
-  return (
-    <Card title="Weekly sets per muscle group">
-      {groups.length === 0 ? (
-        <Empty>Log training and you will see sets per muscle group, this week against last.</Empty>
-      ) : (
-        <div className="space-y-2.5">
-          {groups.map((g) => (
-            <div key={g} className="space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-zinc-300">{g}</span>
-                <span className="text-zinc-400">
-                  <span className="font-semibold text-zinc-100">{w.thisWeek[g]?.sets || 0}</span> this week • {w.prevWeek[g]?.sets || 0} last
-                </span>
-              </div>
-              <Bar value={w.thisWeek[g]?.sets || 0} max={max} />
-              <Bar value={w.prevWeek[g]?.sets || 0} max={max} color="bg-zinc-600" />
-            </div>
-          ))}
-          <p className="text-[10px] text-zinc-600">Weeks run Monday to Sunday. Green is this week, grey is last week.</p>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 // ---------- Protein calendar ----------
 export function ProteinCalendar() {
   const { days, settings, today } = useApp();
@@ -390,17 +359,15 @@ export function PhotosCard() {
   const pa = photos.find((p) => p.id === (a || first?.id));
   const pb = photos.find((p) => p.id === (b || sorted[0]?.id));
 
-  const add = async () => {
+  const add = async (shot) => {
     try {
       setBusy(true);
-      const shot = await Camera.getPhoto({ quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Prompt });
-      if (!shot.base64String) return;
       const id = uid('ph');
-      await savePhoto(id, shot.base64String);
+      await savePhoto(id, shot.base64);
       addPhotoMeta({ id, date: viewDate, pose, format: shot.format || 'jpeg' });
       showToast('Photo saved on this phone');
     } catch (e) {
-      if (!String(e?.message || '').toLowerCase().includes('cancel')) showToast(`Photo failed: ${e.message}`);
+      showToast(`Photo failed: ${e.message}`);
     } finally {
       setBusy(false);
     }
@@ -408,16 +375,12 @@ export function PhotosCard() {
   const label = (p) => `${p.date} • ${p.pose}`;
   return (
     <Card title="Progress photos">
-      <div className="flex gap-2">
-        <select aria-label="Photo pose" value={pose} onChange={(e) => setPose(e.target.value)} className={inputCls}>
-          <option value="front">Front</option>
-          <option value="side">Side</option>
-          <option value="back">Back</option>
-        </select>
-        <Btn variant="primary" className="shrink-0" disabled={busy} onClick={add}>
-          <CameraIcon className="h-3.5 w-3.5" /> Add photo
-        </Btn>
-      </div>
+      <select aria-label="Photo pose" value={pose} onChange={(e) => setPose(e.target.value)} className={inputCls}>
+        <option value="front">Front</option>
+        <option value="side">Side</option>
+        <option value="back">Back</option>
+      </select>
+      <PhotoSourceButtons disabled={busy} cameraLabel="Take photo" galleryLabel="From gallery" onPick={add} onError={(e) => showToast(`Photo failed: ${e.message}`)} />
       {photos.length === 0 ? (
         <Empty>Photos are stored privately on this phone only. They are not in backups and never leave the device.</Empty>
       ) : (

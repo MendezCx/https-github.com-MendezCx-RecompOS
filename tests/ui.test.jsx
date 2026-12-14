@@ -5,7 +5,7 @@ import { render, screen, fireEvent, cleanup, within, waitFor, act } from '@testi
 vi.mock('@capacitor/camera', () => ({
   Camera: { getPhoto: vi.fn(async () => ({ base64String: 'AAAA', format: 'jpeg' })) },
   CameraResultType: { Base64: 'base64' },
-  CameraSource: { Prompt: 'PROMPT' }
+  CameraSource: { Prompt: 'PROMPT', Camera: 'CAMERA', Photos: 'PHOTOS' }
 }));
 vi.mock('../src/photos', () => ({
   savePhoto: vi.fn(async () => {}),
@@ -409,12 +409,14 @@ describe('progress', () => {
     seed({});
     const { unmount } = render(<App />);
     go('Progress');
+    go('Review');
     expect(screen.getByText(/Needs a few weeks of data/)).toBeTruthy();
     unmount();
     cleanup();
     seed(weighIns(24, 170, -0.1, 2300), { settings: { goalMode: 'maintain' } });
     render(<App />);
     go('Progress');
+    go('Review');
     expect(screen.getByText('Estimated maintenance')).toBeTruthy();
     const before = JSON.stringify(saved().settings.dayTypes);
     fireEvent.click(screen.getByText(/^Apply/));
@@ -431,24 +433,29 @@ describe('progress', () => {
     });
     render(<App />);
     go('Progress');
+    go('Review');
     expect(screen.getByText('Weekly report (last 7 days)')).toBeTruthy();
     expect(screen.getByText('Recomp score (7 days)')).toBeTruthy();
-    expect(screen.getByText('Protein adherence')).toBeTruthy();
     expect(screen.getByText('Strength progression')).toBeTruthy();
+    expect(screen.getByText('Protein adherence')).toBeTruthy(); // part of the recomp score
+    go('Training');
     const rec = screen.getByText('Muscle recovery').closest('div.bg-zinc-900');
     expect(within(rec).getByText('Chest').parentElement.textContent).toMatch(/fatigued|recovering/i);
     expect(screen.getByText('Weekly sets per muscle group')).toBeTruthy();
+    go('Intake');
     expect(screen.getByLabelText(new RegExp(`${Y} 140g`))).toBeTruthy();
   });
 
   it('score can be hidden, and an empty week is not scored', () => {
     render(<App />);
     go('Progress');
+    go('Review');
     expect(screen.getByText(/Nothing to score yet/)).toBeTruthy();
     go('Dashboard');
     fireEvent.click(screen.getByText('Edit'));
     fireEvent.click(screen.getByLabelText('Show recomp score in Progress'));
     go('Progress');
+    go('Review');
     expect(screen.queryByText('Recomp score (7 days)')).toBeNull();
   });
 
@@ -459,6 +466,7 @@ describe('progress', () => {
     seed({ [Y]: mkDay({ meals: [{ id: 'secret', name: 'Super private snack', protein: 140, calories: 1800, time: '8:00' }] }) });
     render(<App />);
     go('Progress');
+    go('Review');
     fireEvent.click(screen.getByText(/Explain my week/));
     await waitFor(() => expect(screen.getByText(/Solid week/)).toBeTruthy());
     const body = fetchMock.mock.calls[0][1].body;
@@ -468,12 +476,12 @@ describe('progress', () => {
   it('progress photos: add, compare, delete (files stay out of the JSON)', async () => {
     render(<App />);
     go('Progress');
-    fireEvent.click(screen.getByText('Add photo'));
+    fireEvent.click(screen.getByText('Take photo'));
     await waitFor(() => expect(saved().photos).toHaveLength(1));
     expect(saved().photos[0]).toMatchObject({ date: T, pose: 'front', format: 'jpeg' });
     expect(JSON.stringify(saved())).not.toMatch(/AAAA/); // no image bytes in the store
     setVal(screen.getByLabelText('Photo pose'), 'side');
-    fireEvent.click(screen.getByText('Add photo'));
+    fireEvent.click(screen.getByText('Take photo'));
     await waitFor(() => expect(saved().photos).toHaveLength(2));
     expect(screen.getByLabelText('Compare before')).toBeTruthy();
     fireEvent.click(screen.getAllByLabelText(`Delete photo ${T}`)[0]);

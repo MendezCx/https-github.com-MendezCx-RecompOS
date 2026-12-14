@@ -3,6 +3,7 @@ import { Flame, Target, TrendingUp, Settings as SettingsIcon } from 'lucide-reac
 import { Card, NumField, Empty, Btn } from '../components/ui';
 import { getWidgetStatus, subscribeWidgetStatus } from '../widgetStatus';
 import { bridge } from '../widgetBridge';
+import { backupStatus } from '../logic/backup';
 import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
@@ -12,7 +13,11 @@ import { sum } from '../logic/dates';
 
 export default function Dashboard() {
   const app = useApp();
-  const { day, days, settings, updateDay, setSetting, setDayTypeCal, setTab, setViewDate, setTrackSteps, syncSteps } = app;
+  const { day, days, settings, updateDay, setSetting, setDayTypeCal, setTab, setViewDate, setTrackSteps, syncSteps, store, today, backupNow, snoozeBackup, setProteinReminders } = app;
+  const backup = backupStatus(store, today);
+  const [backupMsg, setBackupMsg] = useState('');
+  const [reminderMsg, setReminderMsg] = useState('');
+  const [testMsg, setTestMsg] = useState('');
   const stepStatus = useSyncExternalStore(subscribeWidgetStatus, getWidgetStatus).lastSteps;
   const [stepMsg, setStepMsg] = useState('');
   const st = dayStats(app);
@@ -34,6 +39,35 @@ export default function Dashboard() {
 
   return (
     <>
+      {backup.due && (
+        <div className="space-y-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5">
+          <p className="text-xs leading-relaxed text-amber-100">
+            {backup.daysSince === null
+              ? 'Your data lives only on this phone and has never been backed up.'
+              : `Your last backup was ${backup.daysSince} days ago. Your data lives only on this phone.`}
+          </p>
+          <div className="flex gap-2">
+            <Btn
+              variant="primary"
+              className="flex-1 py-2"
+              onClick={async () => {
+                try {
+                  await backupNow();
+                  setBackupMsg('');
+                } catch (e) {
+                  setBackupMsg(`Backup failed: ${e.message}`);
+                }
+              }}
+            >
+              Back up now
+            </Btn>
+            <Btn variant="outline" className="py-2" onClick={snoozeBackup}>
+              Remind me in 3 days
+            </Btn>
+          </div>
+          {backupMsg && <p className="text-xs text-rose-300">{backupMsg}</p>}
+        </div>
+      )}
       <Card title="Active Day Protocol" right={<span className="text-xs font-semibold text-emerald-400">{st.targetWindow.minCal.toLocaleString()}–{st.targetWindow.maxCal.toLocaleString()} kcal</span>}>
         <div className="grid grid-cols-2 gap-1.5">
           {names.map((mode) => (
@@ -221,6 +255,48 @@ export default function Dashboard() {
                 Count steps with the phone's step sensor
               </label>
               {settings.trackSteps && <NumField label="Daily step goal" value={settings.stepGoal} onChange={(v) => setSetting('stepGoal', v)} />}
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  aria-label="Protein reminders"
+                  checked={settings.proteinReminders}
+                  onChange={async (e) => {
+                    setReminderMsg('');
+                    const r = await setProteinReminders(e.target.checked);
+                    if (!r.ok) setReminderMsg(r.message);
+                  }}
+                  className="accent-emerald-500"
+                />
+                Protein check-in notifications
+              </label>
+              {settings.proteinReminders && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumField label="First check (hour, 0-23)" value={settings.reminderStartHour} onChange={(v) => setSetting('reminderStartHour', Math.max(0, Math.min(23, Math.round(Number(v) || 0))))} />
+                    <NumField label="Last check (hour, 0-23)" value={settings.reminderEndHour} onChange={(v) => setSetting('reminderEndHour', Math.max(0, Math.min(23, Math.round(Number(v) || 0))))} />
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-zinc-500">
+                    A check every few hours. It only speaks up when you are behind pace for your protein floor, never once you have hit it, and
+                    suggests foods you have saved. It stays silent while "Hide nutrition and weight on widgets" is on.
+                  </p>
+                </div>
+              )}
+              {settings.proteinReminders && (
+                <div className="space-y-1">
+                  <Btn
+                    variant="outline"
+                    className="w-full py-2"
+                    onClick={async () => {
+                      const r = await bridge.sendTestReminder();
+                      setTestMsg(r.posted ? 'Sent. Pull down your notifications to see it.' : 'Could not show a notification. Check Android Settings > Apps > RecompOS > Notifications.');
+                    }}
+                  >
+                    Send a test notification
+                  </Btn>
+                  {testMsg && <p className="text-[11px] text-zinc-400">{testMsg}</p>}
+                </div>
+              )}
+              {reminderMsg && <p className="text-xs leading-relaxed text-amber-300">{reminderMsg}</p>}
               <label className="block text-[11px] text-zinc-400">
                 Home-screen widget layout
                 <select aria-label="Widget layout" value={settings.widgetLayout} onChange={(e) => setSetting('widgetLayout', e.target.value)} className="mt-1 w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-emerald-500">

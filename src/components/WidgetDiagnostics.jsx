@@ -61,6 +61,7 @@ export default function WidgetDiagnostics() {
             ) : (
               <>
                 <div>Widgets on screen: <span className="text-zinc-200">protein {native.proteinWidgets}, dashboard {native.dashboardWidgets}, workout {native.workoutWidgets ?? '-'}, progress {native.progressWidgets ?? '-'}, quick log {native.quickLogWidgets ?? '-'}</span></div>
+                <div>Protein check-ins: <span className="text-zinc-200">alarm {native.reminderArmed ? 'on' : 'off'}, notifications allowed {String(native.notificationsAllowed ?? '-')}, sent today {native.reminderSentToday ?? '-'}, last check: {native.reminderLast || '-'}</span></div>
                 <div>Step sensor: <span className="text-zinc-200">{String(native.stepsSensor ?? '-')}, permission {String(native.stepsPermitted ?? '-')}, steps counted today {native.stepsToday ?? '-'}, refresh tick {native.stepTickArmed ? 'on' : 'off'}</span></div>
                 <div>Waiting in the widget outbox: <span className="text-zinc-200">{native.outboxPending ?? '-'}</span></div>
                 <div>Native snapshot: <span className="text-zinc-200">{native.snapshot ? `${native.snapshot.date}, seq ${native.snapshot.seq}${native.snapshot.hidden ? ', hidden' : `, ${native.snapshot.protein}g P, ${native.snapshot.calories} kcal`}` : 'none stored'}</span></div>

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import com.recompos.tracker.widget.core.LastMeal;
 import com.recompos.tracker.widget.core.ProgressInfo;
+import com.recompos.tracker.widget.core.RemindersConfig;
 import com.recompos.tracker.widget.core.Snapshot;
 import com.recompos.tracker.widget.core.SnapshotGate;
 import com.recompos.tracker.widget.core.SnapshotValidator;
@@ -61,6 +62,8 @@ final class SnapshotStore {
                     ? new LastMeal(p.getString("lmN", ""), p.getInt("lmP", 0), p.getInt("lmC", 0), p.getString("lmT", "")) : null;
             StepsConfig steps = p.getBoolean("stCfg", false) ? new StepsConfig(p.getBoolean("stEn", false), p.getInt("stGoal", 8000)) : null;
 
+            RemindersConfig reminders = p.getBoolean("rmCfg", false) ? new RemindersConfig(p.getBoolean("rmEn", false), p.getInt("rmStart", 12), p.getInt("rmEnd", 20)) : null;
+
             Snapshot s = new Snapshot(
                     p.getInt("schemaVersion", 0),
                     p.getString("sessionId", ""),
@@ -75,7 +78,7 @@ final class SnapshotStore {
                     p.getInt("calMin", 0),
                     p.getInt("calMax", 1),
                     strings(p.getString("applied", "")), staples, workout, progress,
-                    lastMeal, steps, p.getString("layout", "auto"));
+                    lastMeal, steps, p.getString("layout", "auto"), reminders);
             return SnapshotValidator.validate(s) == null ? s : null;
         }
     }
@@ -118,6 +121,7 @@ final class SnapshotStore {
                     e.putString("wk" + i + "_n", it.name).putString("wk" + i + "_l", it.last).putString("wk" + i + "_h", it.hint);
                 }
             }
+            if (in.reminders != null) e.putBoolean("rmCfg", true).putBoolean("rmEn", in.reminders.enabled).putInt("rmStart", in.reminders.startHour).putInt("rmEnd", in.reminders.endHour);
             if (in.steps != null) e.putBoolean("stCfg", true).putBoolean("stEn", in.steps.enabled).putInt("stGoal", in.steps.goal);
             if (in.lastMeal != null) {
                 e.putBoolean("lm", true).putString("lmN", in.lastMeal.name).putInt("lmP", in.lastMeal.protein)

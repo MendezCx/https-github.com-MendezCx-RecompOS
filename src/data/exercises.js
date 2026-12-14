@@ -65,3 +65,32 @@ export const SEED_FOODS = [
   { name: 'Chicken Burrito Con Todo', protein: 58, calories: 900 },
   { name: 'Monster Ultra Zero Sugar', protein: 0, calories: 10 }
 ];
+
+// ---- Direct vs indirect work -------------------------------------------------------------------
+// A set trains its own group DIRECTLY. Many lifts also work other groups INDIRECTLY (a bench press also loads the
+// shoulders and triceps). Indirect sets are counted at half weight and always shown as an ESTIMATE: how much a
+// muscle really gets from a compound lift varies by person and technique. Groups are the six used above.
+export const INDIRECT_WEIGHT = 0.5;
+
+const SECONDARY_BY_NAME = {
+  'Bench Press': ['Shoulders', 'Arms / Grip'],
+  'Incline Dumbbell Press': ['Shoulders', 'Arms / Grip'],
+  'Pec Fly Machine': ['Shoulders'],
+  'Lat Pulldown': ['Arms / Grip'],
+  'Seated Cable Row': ['Arms / Grip'],
+  'Hanging Leg Raises': ['Arms / Grip']
+};
+
+// Explicit `secondary` on an exercise wins, then the table above, then a name-based guess for custom exercises.
+export function secondaryFor(ex) {
+  if (!ex) return [];
+  const valid = (arr) => [...new Set((arr || []).filter((g) => MUSCLE_GROUPS.includes(g) && g !== ex.group))];
+  if (Array.isArray(ex.secondary)) return valid(ex.secondary);
+  if (SECONDARY_BY_NAME[ex.name]) return valid(SECONDARY_BY_NAME[ex.name]);
+  const n = String(ex.name || '').toLowerCase();
+  if (ex.group === 'Chest' && /press|dip|push[- ]?up/.test(n)) return valid(['Shoulders', 'Arms / Grip']);
+  if (ex.group === 'Shoulders' && /press/.test(n)) return valid(['Arms / Grip']);
+  if (ex.group === 'Back' && /row|pulldown|pull[- ]?up|chin/.test(n)) return valid(['Arms / Grip']);
+  if (ex.group === 'Legs' && /deadlift|rdl|romanian|good ?morning/.test(n)) return valid(['Back']);
+  return [];
+}

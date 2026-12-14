@@ -5,6 +5,8 @@
 <uses-permission android:name="android.permission.VIBRATE" />
 <!-- Step counter: asked for at runtime, only when you turn "Track steps" on. -->
 <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+<!-- Protein check-in notifications: asked for at runtime (Android 13+), only when you turn them on. -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

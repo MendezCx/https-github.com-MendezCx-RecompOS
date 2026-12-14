@@ -110,11 +110,11 @@ The alarm is cancelled when you remove the last RecompOS widget. No polling, no 
 Quick-log taps keep working across midnight (they are stamped with the day they were tapped).
 
 ## Tests (all blocking in GitHub Actions)
-* `npm test`: 296 JS tests (snapshot blocks, rotation, staples, trend, apply/undo idempotency, publisher ordering, the whole drain
+* `npm test`: 399 JS tests (snapshot blocks, rotation, staples, trend, apply/undo idempotency, publisher ordering, the whole drain
   protocol incl. crash recovery, acknowledge-only-after-publish, failed saves, restore, deep links, privacy, diagnostics).
-* `npm run test:widget-core`: 408 plain-Java tests (publication gate, validation, DST/time-zone midnight maths, outbox codec
+* `npm run test:widget-core`: 504 plain-Java tests (publication gate, validation, DST/time-zone midnight maths, outbox codec
   fuzzing, tap/undo/ack/restore state machine, view models, chart geometry, step-counter maths: reboot, midnight proration, DST, travel, gaps) plus a guard that the core uses no API newer than Android 5.1.
-* `npm run test:widget-sim`: 208 checks running the REAL glue code against functional fakes of Android (tap with the app closed,
+* `npm run test:widget-sim`: 257 checks running the REAL glue code against functional fakes of Android (tap with the app closed,
   drain, acknowledge, undo, restore, privacy, hostile input, deep links, the step sensor with permission/timeout/refusal cases,
   size-based layouts, and a check that every view id the code sets exists in the layout it chose).
 

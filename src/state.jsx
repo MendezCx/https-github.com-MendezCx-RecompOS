@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { loadStore, saveStore, emptyDay, todayStr, isNewPr } from './storage';
+import { loadStore, saveStore, emptyDay, todayStr, isNewPr, buildBackupJSON } from './storage';
 import { addDays } from './logic/dates';
 import { upsertFood } from './logic/foods';
 import { allExercises } from './data/exercises';
 import { removePhoto } from './photos';
 import { bridge } from './widgetBridge';
 import { createPublisher } from './widgetPublisher';
+import { saveAndShare } from './exporter';
 import { recordPublish, recordSkip, recordLaunch, recordDrain, recordSteps } from './widgetStatus';
 import { mergeSteps } from './logic/steps';
+import { snoozeUntil } from './logic/backup';
 import { applyWidgetActions, validateAction } from './logic/widgetActions';
 import { buildSnapshot, validateLaunchTarget, validateTemplateId } from './logic/widgetSnapshot';
 
@@ -220,6 +222,35 @@ export function AppProvider({ children }) {
     setSetting('trackSteps', true);
     showToast('Step counting is on.'); // also replaces any earlier error message
     syncSteps(true);
+    return { ok: true };
+  };
+
+  // Back up everything to a file you can keep. The "last backup" time goes INTO the file, so a restore is not nagged straight away.
+  const backupNow = async () => {
+    const stamp = new Date().toISOString();
+    const cur = storeRef.current;
+    const next = { ...cur, settings: { ...cur.settings, lastBackupAt: stamp } };
+    await saveAndShare(`RecompOS_backup_${todayStr()}.json`, buildBackupJSON(next), 'application/json');
+    setStore((st) => ({ ...st, settings: { ...st.settings, lastBackupAt: stamp } }));
+  };
+  const snoozeBackup = () => setSetting('backupSnoozeUntil', snoozeUntil(todayStr()));
+
+  // Protein check-ins: asks Android for the notification permission first (Android 13+); stays off if you say no.
+  const setProteinReminders = async (on) => {
+    if (!on) {
+      setSetting('proteinReminders', false);
+      return { ok: true };
+    }
+    const fail = (message) => {
+      showToast(message);
+      return { ok: false, message };
+    };
+    if (!bridge.isAvailable()) return fail('Notifications work in the Android app.');
+    const res = await bridge.requestNotificationPermission();
+    if (res.error) return fail(`Could not ask for permission: ${res.error}`);
+    if (!res.granted) return fail('Android did not allow notifications. Open Android Settings > Apps > RecompOS > Notifications, allow them, then tap again.');
+    setSetting('proteinReminders', true);
+    showToast('Protein check-ins are on.');
     return { ok: true };
   };
 
@@ -537,7 +568,7 @@ export function AppProvider({ children }) {
     saveTemplate, deleteTemplate, startTemplate, endTemplate,
     addPhotoMeta, deletePhoto,
     confirm, setConfirm, undo, doClear, handleUndo, toast, showToast,
-    rest, startRest, stopRest, addRest, saveFailed, publishWidgetsNow, drainWidgetActions, applyRestoredStore, setTrackSteps, syncSteps
+    rest, startRest, stopRest, addRest, saveFailed, publishWidgetsNow, drainWidgetActions, applyRestoredStore, setTrackSteps, syncSteps, backupNow, snoozeBackup, setProteinReminders
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

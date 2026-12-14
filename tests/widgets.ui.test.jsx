@@ -7,7 +7,8 @@ const h = vi.hoisted(() => ({
   available: true, sent: [], target: null, templateId: null, listeners: new Set(), outboxListeners: new Set(),
   failSend: false, sendResult: null, launchError: null, nativeStatus: null,
   outbox: [], acks: [], clears: 0, failAck: false, log: [],
-  stepPerm: { granted: true, sensor: true }, stepReport: null, stepCalls: 0, permCalls: 0
+  stepPerm: { granted: true, sensor: true }, stepReport: null, stepCalls: 0, permCalls: 0,
+  notifPerm: { granted: true }, notifCalls: 0, testResult: { posted: true }, testCalls: 0
 }));
 vi.mock('../src/widgetBridge', () => ({
   bridge: {
@@ -30,6 +31,15 @@ vi.mock('../src/widgetBridge', () => ({
     onLaunchTarget: async (cb) => {
       h.listeners.add(cb);
       return () => h.listeners.delete(cb);
+    },
+    notificationStatus: async () => ({ permitted: true }),
+    requestNotificationPermission: async () => {
+      h.notifCalls += 1;
+      return { ...h.notifPerm };
+    },
+    sendTestReminder: async () => {
+      h.testCalls += 1;
+      return { ...h.testResult };
     },
     stepsStatus: async () => ({ sensor: true, permitted: true }),
     requestStepPermission: async () => {
@@ -99,6 +109,10 @@ beforeEach(() => {
   h.stepReport = null;
   h.stepCalls = 0;
   h.permCalls = 0;
+  h.notifPerm = { granted: true };
+  h.notifCalls = 0;
+  h.testResult = { posted: true };
+  h.testCalls = 0;
   h.failSend = false;
   h.sendResult = null;
   h.launchError = null;
@@ -167,7 +181,7 @@ describe('publishing to widgets', () => {
     fireEvent.click(screen.getByLabelText('Hide nutrition and weight on home-screen widgets'));
     await waitFor(() => expect(last().hidden).toBe(true));
     const s = last();
-    expect(Object.keys(s).sort()).toEqual(['date', 'hidden', 'layout', 'schemaVersion', 'seq', 'sessionId', 'steps', 'workout']);
+    expect(Object.keys(s).sort()).toEqual(['date', 'hidden', 'layout', 'reminders', 'schemaVersion', 'seq', 'sessionId', 'steps', 'workout']);
     expect(JSON.stringify(s)).not.toMatch(/Secret|staples|progress|protein|calories/i);
     // and turning it off again restores the numbers
     fireEvent.click(screen.getByLabelText('Hide nutrition and weight on home-screen widgets'));
@@ -225,7 +239,7 @@ describe('widget deep links', () => {
     await act(async () => {
       [...h.listeners].forEach((cb) => cb());
     });
-    await waitFor(() => expect(screen.getByText(/Check-in/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Check-in •/)).toBeTruthy());
   });
 
   it('lands on today even if you were browsing another day', async () => {
@@ -803,6 +817,7 @@ describe('step counting switch', () => {
     seed({ [T]: mkDay({ steps: 6000 }), [Y]: mkDay({ steps: 10000 }) }, { trackSteps: true });
     render(<App />);
     go('Progress');
+    go('Review');
     expect(screen.getByText('Avg steps')).toBeTruthy();
     expect(screen.getByText('8,000')).toBeTruthy();
   });
@@ -1019,5 +1034,102 @@ describe('the "Turn on step counting" card (the switch used to be buried in sett
     openSettings();
     fireEvent.click(screen.getByLabelText('Count steps'));
     await waitFor(() => expect(storeNow().settings.trackSteps).toBe(true));
+  });
+});
+
+// ================= protein check-in notifications =================
+describe('protein check-in settings', () => {
+  it('are OFF by default: nothing is asked and the snapshot says disabled', async () => {
+    render(<App />);
+    await waitFor(() => expect(last()?.reminders).toBeDefined());
+    expect(last().reminders).toEqual({ enabled: false, startHour: 12, endHour: 20 });
+    expect(h.notifCalls).toBe(0);
+    expect(screen.queryByText('Send a test notification')).toBeNull();
+  });
+
+  it('turning them on asks Android first, then publishes the hours so native can schedule', async () => {
+    render(<App />);
+    openSettings();
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(storeNow().settings.proteinReminders).toBe(true));
+    expect(h.notifCalls).toBe(1);
+    await waitFor(() => expect(last().reminders).toEqual({ enabled: true, startHour: 12, endHour: 20 }));
+    expect(screen.getByText('Send a test notification')).toBeTruthy();
+    expect(screen.getByText(/never once you have hit it/)).toBeTruthy();
+  });
+
+  it('stays OFF if Android says no, and keeps telling you how to fix it', async () => {
+    h.notifPerm = { granted: false };
+    render(<App />);
+    openSettings();
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(screen.getAllByText(/Settings > Apps > RecompOS > Notifications/).length).toBeGreaterThan(0));
+    expect(storeNow().settings.proteinReminders).toBe(false);
+    expect(screen.getByLabelText('Protein reminders').checked).toBe(false);
+  });
+
+  it('works on a second try after you allow it in Android settings', async () => {
+    h.notifPerm = { granted: false };
+    render(<App />);
+    openSettings();
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(h.notifCalls).toBe(1));
+    h.notifPerm = { granted: true };
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(storeNow().settings.proteinReminders).toBe(true));
+    expect(screen.queryByText(/Settings > Apps > RecompOS > Notifications/)).toBeNull();
+  });
+
+  it('says so in a browser instead of pretending', async () => {
+    h.available = false;
+    render(<App />);
+    openSettings();
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(screen.getAllByText(/work in the Android app/).length).toBeGreaterThan(0));
+    expect(storeNow().settings.proteinReminders).toBe(false);
+  });
+
+  it('turning them off tells native', async () => {
+    seed({}, { proteinReminders: true });
+    render(<App />);
+    await waitFor(() => expect(last()?.reminders?.enabled).toBe(true));
+    openSettings();
+    fireEvent.click(screen.getByLabelText('Protein reminders'));
+    await waitFor(() => expect(last().reminders.enabled).toBe(false));
+    expect(h.notifCalls).toBe(0); // turning off never asks for anything
+  });
+
+  it('the hours are editable, clamped to 0-23, and a mixed-up pair is repaired before native sees it', async () => {
+    seed({}, { proteinReminders: true });
+    render(<App />);
+    openSettings();
+    const first = screen.getByText('First check (hour, 0-23)').querySelector('input');
+    const lastH = screen.getByText('Last check (hour, 0-23)').querySelector('input');
+    fireEvent.change(first, { target: { value: '9' } });
+    await waitFor(() => expect(last().reminders.startHour).toBe(9));
+    fireEvent.change(lastH, { target: { value: '99' } });
+    await waitFor(() => expect(last().reminders.endHour).toBe(23));
+    fireEvent.change(lastH, { target: { value: '6' } }); // earlier than the first check
+    await waitFor(() => expect(last().reminders).toEqual({ enabled: true, startHour: 9, endHour: 9 }));
+  });
+
+  it('the test button shows what happened', async () => {
+    seed({}, { proteinReminders: true });
+    render(<App />);
+    openSettings();
+    fireEvent.click(screen.getByText('Send a test notification'));
+    await waitFor(() => expect(screen.getByText(/Sent\. Pull down/)).toBeTruthy());
+    expect(h.testCalls).toBe(1);
+    h.testResult = { posted: false };
+    fireEvent.click(screen.getByText('Send a test notification'));
+    await waitFor(() => expect(screen.getByText(/Could not show a notification/)).toBeTruthy());
+  });
+
+  it('the snapshot still carries the setting in hidden mode (native stays silent there)', async () => {
+    seed({}, { proteinReminders: true, widgetHideSensitive: true });
+    render(<App />);
+    await waitFor(() => expect(last()?.hidden).toBe(true));
+    expect(last().reminders.enabled).toBe(true);
+    expect(JSON.stringify(last())).not.toMatch(/protein"|staples|lastMeal/);
   });
 });

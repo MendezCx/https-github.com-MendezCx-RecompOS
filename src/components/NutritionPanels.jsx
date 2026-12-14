@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Sparkles, ClipboardPaste, Plus, Trash2, ScanBarcode, Camera as CameraIcon, Pencil } from 'lucide-react';
+import { PhotoSourceButtons } from './PhotoPick';
 import { Btn, Card, Modal, NumField, Segmented, inputCls } from './ui';
 import { useApp } from '../state';
 import { parseMacroText } from '../logic/parse';
 import { frequentFoods, foodKey } from '../logic/foods';
-import { getKey, setKey, mealFromImage, mealsFromText, barcodeFromImage, lookupBarcode } from '../gemini';
+import { getKey, setKey, mealsFromImage, mealsFromText, barcodeFromImage, lookupBarcode } from '../gemini';
 
 const intOrZero = (v) => Math.round(Number(v) || 0);
 
@@ -116,21 +116,80 @@ const StatusLine = ({ status }) =>
   status ? <div className={`text-[12px] ${status.startsWith('Error') ? 'text-rose-400' : 'text-emerald-400'}`}>{status}</div> : null;
 
 // ---------- Scan ----------
+// Take or choose a photo, SEE it, tell Gemini what is in it (optional), then estimate. The note steers the answer.
 export function ScanPanel() {
-  const { logMeals, showToast } = useApp();
-  const { draft, setDraft, status, busy, run } = useDraft();
-  const snap = () =>
-    run('Opening camera...', async () => {
-      if (!getKey()) throw new Error('Add your Gemini API key first.');
-      const photo = await Camera.getPhoto({ quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Prompt });
-      if (!photo.base64String) return null;
-      return [await mealFromImage(photo.base64String, photo.format)];
-    });
+  const { logMeals, showToast, foods } = useApp();
+  const { draft, setDraft, status, setStatus, busy, run } = useDraft();
+  const [shot, setShot] = useState(null);
+  const [hint, setHint] = useState('');
+  const chips = useMemo(() => frequentFoods(foods, 6).map((f) => f.name), [foods]);
+  const addChip = (name) =>
+    setHint((h) => (h.toLowerCase().includes(name.toLowerCase()) ? h : h.trim() ? `${h.trim().replace(/,$/, '')}, ${name}` : name));
+  const guard = () => {
+    if (!getKey()) throw new Error('Add your Gemini API key first.');
+  };
+  const estimate = () => run('Estimating...', async () => mealsFromImage(shot.base64, shot.format, hint.trim(), foods));
+  const start = () => {
+    setShot(null);
+    setHint('');
+    setDraft(null);
+    setStatus('');
+  };
   return (
     <div className="space-y-2">
-      <Btn variant="primary" className="w-full py-3 text-sm" disabled={busy || !!draft} onClick={snap}>
-        <CameraIcon className="w-4 h-4" /> {busy ? 'Working...' : 'Snap & Log Meal'}
-      </Btn>
+      {!shot && !draft && (
+        <>
+          <PhotoSourceButtons
+            guard={guard}
+            disabled={busy}
+            onPick={(p) => {
+              setStatus('');
+              setShot(p);
+            }}
+            onError={(e) => setStatus(`Error: ${e.message}`)}
+          />
+          <p className="text-[11px] text-zinc-500">Take or choose a photo, then say what is in it before it is analyzed.</p>
+        </>
+      )}
+      {shot && !draft && (
+        <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950 p-2.5">
+          <img alt="Your meal photo" src={`data:image/${shot.format};base64,${shot.base64}`} className="h-48 w-full rounded-lg border border-zinc-800 object-cover" />
+          <label className="block text-[11px] text-zinc-400">
+            What is in this? (optional)
+            <textarea
+              rows={2}
+              aria-label="What is in this photo"
+              placeholder="e.g. carne asada and 3 eggs"
+              value={hint}
+              onChange={(e) => setHint(e.target.value)}
+              className={`${inputCls} mt-1`}
+            />
+          </label>
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {chips.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => addChip(name)}
+                  className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-emerald-500/50"
+                >
+                  + {name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <Btn variant="primary" className="col-span-2 py-2.5" disabled={busy} onClick={estimate}>
+              <Sparkles className="h-3.5 w-3.5" /> {busy ? 'Working...' : 'Estimate with Gemini'}
+            </Btn>
+            <Btn variant="outline" className="py-2.5" disabled={busy} onClick={start}>
+              Retake
+            </Btn>
+          </div>
+          <p className="text-[10px] text-zinc-600">The photo and your note are sent to Google Gemini. Nothing is saved until you review it.</p>
+        </div>
+      )}
       <GeminiKey />
       <StatusLine status={status} />
       {draft && (
@@ -141,7 +200,7 @@ export function ScanPanel() {
           onSave={(items) => {
             logMeals(items);
             showToast(`Logged ${items.length} item${items.length === 1 ? '' : 's'}`);
-            setDraft(null);
+            start();
           }}
         />
       )}
@@ -190,7 +249,7 @@ export function DescribePanel() {
 export function BarcodePanel() {
   const { logMeals, showToast } = useApp();
   const [code, setCode] = useState('');
-  const { draft, setDraft, status, busy, run } = useDraft();
+  const { draft, setDraft, status, setStatus, busy, run } = useDraft();
   const [basis, setBasis] = useState('');
   const lookup = (c) =>
     run('Looking up...', async () => {
@@ -198,12 +257,9 @@ export function BarcodePanel() {
       setBasis(p.basis);
       return [{ name: p.name, calories: p.calories, protein: p.protein, carbs: p.carbs, fats: p.fats }];
     });
-  const fromPhoto = () =>
-    run('Opening camera...', async () => {
-      if (!getKey()) throw new Error('Add your Gemini API key to read a barcode from a photo.');
-      const photo = await Camera.getPhoto({ quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Prompt });
-      if (!photo.base64String) return null;
-      const digits = await barcodeFromImage(photo.base64String, photo.format);
+  const fromPhoto = (photo) =>
+    run('Reading barcode...', async () => {
+      const digits = await barcodeFromImage(photo.base64, photo.format);
       if (!digits) throw new Error("Couldn't read a barcode from that photo. Type the number instead.");
       setCode(digits);
       const p = await lookupBarcode(digits);
@@ -225,9 +281,15 @@ export function BarcodePanel() {
           <ScanBarcode className="w-3.5 h-3.5" /> Look up
         </Btn>
       </div>
-      <Btn variant="outline" className="w-full" disabled={busy} onClick={fromPhoto}>
-        <CameraIcon className="w-3.5 h-3.5" /> Read barcode from a photo (Gemini)
-      </Btn>
+      <p className="text-[11px] text-zinc-500">Or read the barcode from a photo (Gemini):</p>
+      <PhotoSourceButtons
+        disabled={busy}
+        guard={() => {
+          if (!getKey()) throw new Error('Add your Gemini API key to read a barcode from a photo.');
+        }}
+        onPick={fromPhoto}
+        onError={(e) => setStatus(`Error: ${e.message}`)}
+      />
       <GeminiKey />
       <StatusLine status={status} />
       {draft && (

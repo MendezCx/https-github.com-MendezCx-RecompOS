@@ -5,6 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.hardware.SensorManager;
+import android.app.Notification;
+import android.app.NotificationManager;
+import androidx.core.app.NotificationManagerCompat;
 import android.os.Handler;
 import android.widget.RemoteViews;
 import com.getcapacitor.JSObject;
@@ -46,7 +49,8 @@ public class E2E {
             };
         }
         final SensorManager sensors = new SensorManager();
-        public Object getSystemService(String n) { return Context.SENSOR_SERVICE.equals(n) ? sensors : alarm; }
+        final NotificationManager notifications = new NotificationManager();
+        public Object getSystemService(String n) { return Context.SENSOR_SERVICE.equals(n) ? sensors : Context.NOTIFICATION_SERVICE.equals(n) ? notifications : alarm; }
     }
 
     static int fails = 0, passes = 0;
@@ -93,6 +97,9 @@ public class E2E {
             case "readSteps": plugin.readSteps(c); break;
             case "requestStepPermission": plugin.requestStepPermission(c); break;
             case "stepsStatus": plugin.stepsStatus(c); break;
+            case "sendTestReminder": plugin.sendTestReminder(c); break;
+            case "notificationStatus": plugin.notificationStatus(c); break;
+            case "requestNotificationPermission": plugin.requestNotificationPermission(c); break;
             default: throw new IllegalArgumentException(method);
         }
         return c.resolved;
@@ -566,11 +573,136 @@ public class E2E {
         for (String m : RemoteViews.missing) System.out.println("   MISSING: " + m);
         check("no view id was set on a layout that does not contain it", RemoteViews.missing.isEmpty());
 
+
+        System.out.println("V. protein check-ins: schedule, pace, the notification, one-tap log, permission, hidden mode, reboot");
+        call("clearOutbox", "{}");
+        NotificationManagerCompat.showing.clear();
+        NotificationManagerCompat.everPosted.clear();
+        NotificationManagerCompat.cancelled.clear();
+        NotificationManagerCompat.enabled = true;
+        ReminderStore.save(ctx, com.recompos.tracker.widget.core.ReminderState.EMPTY);
+        extra = "";
+        publish(snapshotJson(0, 0, "", false, true));
+        eq("no reminder alarm while the feature is off", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REMINDER")));
+        Intent fireReminder = new Intent(ctx, WidgetRefreshReceiver.class).setAction(WidgetIntents.ACTION_REMINDER);
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("off means nothing is ever posted", 0, NotificationManagerCompat.everPosted.size());
+
+        // hours 0-23 so the real clock is always inside them; a 400 g floor so a nudge is always due with nothing logged
+        extra = ",\"reminders\":{\"enabled\":true,\"startHour\":0,\"endHour\":23}";
+        publish(snapshotJson(0, 0, "", false, true).replace("\"proteinFloor\":130", "\"proteinFloor\":400"));
+        long nowMs = System.currentTimeMillis();
+        long armed = ctx.alarm.at("REMINDER");
+        check("reminder alarm is armed at the next check time", armed > nowMs && armed - nowMs <= 3 * 3_600_000L + 60_000L);
+        eq("reminder alarm wakes the phone so it arrives on time", Integer.valueOf(android.app.AlarmManager.RTC_WAKEUP), Integer.valueOf(ctx.alarm.typeOf("REMINDER")));
+        BroadcastReceiverHelper.reset();
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("a check with nothing logged posts one notification", 1, NotificationManagerCompat.showing.size());
+        Notification n = NotificationManagerCompat.showing.get(ReminderNotifier.NOTIF_ID);
+        eq("title", "Protein check-in", n.title);
+        check("says what is going on", n.text.startsWith("Nothing logged yet") || n.text.startsWith("Last call"));
+        check("suggests a saved food", n.text.contains("Try ") || n.text.contains("A start: "));
+        eq("body and bigText match", n.text, n.bigText);
+        eq("uses the notification icon", Integer.valueOf(R.drawable.ic_stat_protein), Integer.valueOf(n.icon));
+        check("tapping it dismisses it", n.autoCancel);
+        eq("tapping it opens Nutrition", "nutrition", n.contentIntent.intent.getStringExtra(WidgetIntents.EXTRA_TARGET));
+        eq("one action button", 1, n.actionTitles.size());
+        check("the button names a saved food", n.actionTitles.get(0).startsWith("Log ") && n.text.contains(n.actionTitles.get(0).substring(4)));
+        NotificationManager nmgr = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        check("the channel exists with a readable name", nmgr.channels.containsKey("recompos_protein") && "Protein check-ins".equals(String.valueOf(nmgr.channels.get("recompos_protein").name)));
+        eq("the notification is on that channel", "recompos_protein", n.channel);
+        eq("the send is counted", 1, ReminderStore.load(ctx).sentOn(today));
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("a second check right away is too soon and posts nothing", 1, NotificationManagerCompat.everPosted.size());
+        JSObject rst = call("getStatus", "{}");
+        eq("status: alarm armed", "true", rst.optString("reminderArmed", ""));
+        eq("status: sent today", "1", rst.optString("reminderSentToday", ""));
+        eq("status: why the last check was silent", "one was sent very recently", rst.optString("reminderLast", ""));
+        check("status: next check is in the future", Long.parseLong(rst.optString("reminderNext", "0")) > nowMs);
+        eq("status: notifications allowed", "true", rst.optString("notificationsAllowed", ""));
+
+        // the notification's own Log button is the widget's log action
+        new WidgetActionReceiver().onReceive(ctx, n.actionIntents.get(0).intent);
+        eq("the button logs a meal into the outbox, even with the app closed", 1, actions().length());
+        String shownName = n.actionTitles.get(0).substring(4).replace("\u2026", "");
+        check("and the logged food is the one the button named", actions().getJSONObject(0).optString("name", "").startsWith(shownName));
+        check("the check-in dismisses itself after it was used", NotificationManagerCompat.cancelled.contains(ReminderNotifier.NOTIF_ID) && NotificationManagerCompat.showing.isEmpty());
+        call("clearOutbox", "{}");
+
+        // blocked notifications: no crash, no false "sent", and the reason is recorded
+        NotificationManagerCompat.enabled = false;
+        ReminderStore.save(ctx, com.recompos.tracker.widget.core.ReminderState.EMPTY);
+        int postedBefore = NotificationManagerCompat.everPosted.size();
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("blocked: nothing posted", postedBefore, NotificationManagerCompat.everPosted.size());
+        eq("blocked: not counted as sent", 0, ReminderStore.load(ctx).sentOn(today));
+        eq("blocked: the reason is kept for diagnostics", "notifications are blocked", call("getStatus", "{}").optString("reminderLast", ""));
+        eq("blocked: the test button says it could not post", "false", call("sendTestReminder", "{}").optString("posted", ""));
+        eq("blocked: status says so", "false", call("notificationStatus", "{}").optString("permitted", ""));
+
+        // the permission flow (Android 13+)
+        com.getcapacitor.Plugin.requestedAliases.clear();
+        com.getcapacitor.Plugin.userGrants = false;
+        eq("denying the permission resolves not granted", "false", call("requestNotificationPermission", "{}").optString("granted", "true"));
+        eq("it asked for the 'notifications' permission", "[notifications]", com.getcapacitor.Plugin.requestedAliases.toString());
+        com.getcapacitor.Plugin.userGrants = true;
+        eq("granting resolves granted", "true", call("requestNotificationPermission", "{}").optString("granted", ""));
+        int dialogs2 = com.getcapacitor.Plugin.requestedAliases.size();
+        call("requestNotificationPermission", "{}");
+        eq("already allowed: no dialog", dialogs2, com.getcapacitor.Plugin.requestedAliases.size());
+        androidx.core.content.ContextCompat.granted = true;
+
+        // the test button shows a sample without touching counts or pace
+        ReminderStore.save(ctx, com.recompos.tracker.widget.core.ReminderState.EMPTY);
+        NotificationManagerCompat.showing.clear();
+        eq("test: posts", "true", call("sendTestReminder", "{}").optString("posted", ""));
+        check("test: is labelled as a test", NotificationManagerCompat.showing.get(ReminderNotifier.NOTIF_ID).title.contains("(test)"));
+        eq("test: changes no counts", 0, ReminderStore.load(ctx).sentOn(today));
+
+        // snapshots with bad reminder hours are refused
+        extra = ",\"reminders\":{\"enabled\":true,\"startHour\":20,\"endHour\":12}";
+        eq("end before start is refused", "bad-reminder-order", publish(snapshotJson(0, 0, "", false, true)).optString("reason", ""));
+        extra = ",\"reminders\":{\"enabled\":true,\"startHour\":-3,\"endHour\":12}";
+        eq("an impossible hour is refused", "bad-reminder-hours", publish(snapshotJson(0, 0, "", false, true)).optString("reason", ""));
+
+        // hidden mode: no nutrition numbers exist, so check-ins are silent and not even scheduled
+        extra = ",\"reminders\":{\"enabled\":true,\"startHour\":0,\"endHour\":23}";
+        publish(snapshotJson(0, 0, "", true, false));
+        eq("hidden: the alarm is cancelled", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REMINDER")));
+        NotificationManagerCompat.everPosted.clear();
+        ReminderStore.save(ctx, com.recompos.tracker.widget.core.ReminderState.EMPTY);
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("hidden: a stray check posts nothing", 0, NotificationManagerCompat.everPosted.size());
+
+        // switching it off cancels the alarm
+        publish(snapshotJson(0, 0, "", false, true).replace("\"proteinFloor\":130", "\"proteinFloor\":400"));
+        check("back on: armed again", ctx.alarm.at("REMINDER") > 0);
+        extra = ",\"reminders\":{\"enabled\":false,\"startHour\":0,\"endHour\":23}";
+        publish(snapshotJson(0, 0, "", false, true));
+        eq("turned off: the alarm is cancelled", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REMINDER")));
+        ReminderStore.save(ctx, com.recompos.tracker.widget.core.ReminderState.EMPTY);
+        new WidgetRefreshReceiver().onReceive(ctx, fireReminder);
+        eq("turned off: a stray check posts nothing", 0, NotificationManagerCompat.everPosted.size());
+
+        // after a reboot the alarms are gone; the boot broadcast puts the check-in back
+        extra = ",\"reminders\":{\"enabled\":true,\"startHour\":0,\"endHour\":23}";
+        publish(snapshotJson(0, 0, "", false, true).replace("\"proteinFloor\":130", "\"proteinFloor\":400"));
+        ctx.alarm.times.clear();
+        ctx.alarm.types.clear();
+        eq("simulated reboot: no alarm left", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REMINDER")));
+        new WidgetRefreshReceiver().onReceive(ctx, new Intent(ctx, WidgetRefreshReceiver.class).setAction("android.intent.action.BOOT_COMPLETED"));
+        check("boot: the check-in is armed again", ctx.alarm.at("REMINDER") > 0);
+        ctx.alarm.times.clear();
+        ctx.alarm.types.clear();
+        new WidgetRefreshReceiver().onReceive(ctx, new Intent(ctx, WidgetRefreshReceiver.class).setAction("android.intent.action.TIMEZONE_CHANGED"));
+        check("time zone change: re-armed for the new local hours", ctx.alarm.at("REMINDER") > 0);
+
         System.out.println("N. removing every widget cancels the alarm");
         mgr.registry.clear();
         new QuickLogWidgetProvider().onDisabled(ctx);
         eq("alarm cancelled", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REFRESH")));
         eq("step tick cancelled too", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("STEP_TICK")));
+        check("protein check-ins keep going with NO widgets on screen", ctx.alarm.at("REMINDER") > 0);
 
         System.out.println("\nE2E: " + passes + " checks passed, " + fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

@@ -61,6 +61,10 @@ public class WidgetCoreTests {
         stepCodec();
         dashboardExtras();
         newBlocksValidation();
+        reminderSchedule();
+        gapSuggest();
+        reminderPolicy();
+        reminderCodec();
 
         System.out.println("widget-core: " + passed + " passed, " + failures.size() + " failed");
         for (String f : failures) System.out.println("  FAIL: " + f);
@@ -913,5 +917,188 @@ public class WidgetCoreTests {
         eq("newblocks: hidden may still carry the step config", null, SnapshotValidator.validate(full(true, new StepsConfig(true, 8000), null, null, "auto")));
         eq("newblocks: old snapshots without the blocks are still valid", null, SnapshotValidator.validate(snap("2026-12-13", 87, 1200)));
         eq("newblocks: default layout is auto", "auto", snap("2026-12-13", 1, 1).layout);
+    }
+
+    // ======================= Protein reminders =======================
+    static Staple F(String name, int protein, int calories) { return new Staple(uuid(Math.abs(name.hashCode()) % 100000), name, protein, calories, 0, 0); }
+    static String names(List<GapSuggest.Suggestion> l) {
+        StringBuilder b = new StringBuilder();
+        for (GapSuggest.Suggestion s : l) {
+            if (b.length() > 0) b.append(",");
+            for (int i = 0; i < s.items.length; i++) b.append(i > 0 ? "+" : "").append(s.items[i].name);
+            if (s.partial) b.append("*");
+        }
+        return b.toString();
+    }
+
+    static void reminderSchedule() {
+        eq("hours: 12-20", "[12, 15, 18, 20]", Arrays.toString(ReminderSchedule.checkHours(12, 20)));
+        eq("hours: single hour", "[12]", Arrays.toString(ReminderSchedule.checkHours(12, 12)));
+        eq("hours: lands exactly on the end", "[9, 12, 15, 18]", Arrays.toString(ReminderSchedule.checkHours(9, 18)));
+        eq("hours: two hours apart", "[8, 9]", Arrays.toString(ReminderSchedule.checkHours(8, 9)));
+        eq("hours: whole day", "[0, 3, 6, 9, 12, 15, 18, 21, 23]", Arrays.toString(ReminderSchedule.checkHours(0, 23)));
+
+        TimeZone tz = LA();
+        eq("next: morning goes to the first check", at("2026-12-14T20:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-14T16:00:00Z"), tz, 12, 20)); // 08:00 -> 12:00 PST
+        eq("next: just after a check goes to the following one", at("2026-12-14T23:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-14T20:00:10Z"), tz, 12, 20)); // -> 15:00
+        eq("next: exactly on a check does not repeat it", at("2026-12-14T23:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-14T20:00:00Z"), tz, 12, 20));
+        eq("next: after the last check goes to tomorrow's first", at("2026-12-15T20:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-15T04:10:00Z"), tz, 12, 20)); // 20:10 -> tomorrow 12:00
+        eq("next: late night goes to tomorrow's first", at("2026-12-15T20:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-15T07:30:00Z"), tz, 12, 20));
+        eq("next: early morning goes to today's first", at("2026-12-14T20:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-14T08:00:00Z"), tz, 12, 20)); // 00:00 -> 12:00 same day
+        // across the spring-forward night the result is still sane and in the future
+        long dst = ReminderSchedule.nextCheck(at("2026-03-08T09:30:00Z"), tz, 2, 5);
+        check("next: DST gap still gives a future time within a day", dst > at("2026-03-08T09:30:00Z") && dst - at("2026-03-08T09:30:00Z") < 26L * 3_600_000L);
+        eq("next: another zone", at("2026-12-14T03:00:00Z"), ReminderSchedule.nextCheck(at("2026-12-13T20:00:00Z"), TimeZone.getTimeZone("Asia/Tokyo"), 12, 20)); // Tokyo 05:00 -> 12:00 JST = 03:00Z
+        long prev = at("2026-12-14T16:00:00Z");
+        boolean strictlyIncreasing = true;
+        for (int i = 0; i < 12; i++) { long n = ReminderSchedule.nextCheck(prev, tz, 12, 20); if (n <= prev) strictlyIncreasing = false; prev = n; }
+        check("next: repeated calls always move forward", strictlyIncreasing);
+        check("alarm: reminders run only when on and not hidden", AlarmPolicy.shouldRemind(true, false) && !AlarmPolicy.shouldRemind(false, false) && !AlarmPolicy.shouldRemind(true, true));
+    }
+
+    static void gapSuggest() {
+        Staple[] foods = {F("Whey", 24, 120), F("Yogurt", 14, 90), F("Steak", 40, 350), F("Bar", 20, 200), F("Apple", 1, 95), F("Jerky", 13, 80)};
+        // These expectations were produced by running the app's real JavaScript proteinGapSuggestions on the same foods.
+        eq("gap: gap 38, room 400", "Steak,Whey+Jerky,Whey+Yogurt", names(GapSuggest.pick(foods, 38, 400, 3)));
+        eq("gap: gap 38, nothing fits calories", "Steak,Whey+Jerky,Whey+Yogurt", names(GapSuggest.pick(foods, 38, 50, 3)));
+        eq("gap: gap 150 gives partial help", "Whey*,Jerky*,Yogurt*", names(GapSuggest.pick(foods, 150, 800, 3)));
+        eq("gap: gap 24", "Whey,Steak,Whey+Jerky", names(GapSuggest.pick(foods, 24, 300, 3)));
+        eq("gap: no gap", "", names(GapSuggest.pick(foods, 0, 300, 3)));
+        eq("gap: negative gap", "", names(GapSuggest.pick(foods, -5, 300, 3)));
+        eq("gap: limit 1", "Whey+Steak", names(GapSuggest.pick(foods, 60, 1000, 1)));
+        eq("gap: only low-protein foods", "", names(GapSuggest.pick(new Staple[] {F("Apple", 1, 95), F("Rice", 4, 200)}, 30, 500, 3)));
+        eq("gap: ties keep their order (stable)", "A,B,C", names(GapSuggest.pick(new Staple[] {F("A", 20, 100), F("B", 20, 100), F("C", 20, 100)}, 20, 300, 3)));
+        eq("gap: no foods", "", names(GapSuggest.pick(new Staple[0], 30, 300, 3)));
+        eq("gap: null foods", "", names(GapSuggest.pick(null, 30, 300, 3)));
+    }
+
+    static Snapshot rem(boolean hidden, String date, int protein, int calories, Staple[] staples, RemindersConfig r) {
+        return new Snapshot(1, "s1", 1, date, hidden, "Single Session", protein, 150, 150, calories, 1700, 1900,
+                new String[0], staples, null, null, null, null, "auto", r);
+    }
+    static final Staple[] PANTRY = {F("ON Whey", 24, 120), F("Greek Yogurt", 14, 90), F("Chicken Breast", 40, 200)};
+    static ReminderPolicy.Decision decide(Snapshot s, String iso, OutboxState o, ReminderState st) {
+        return ReminderPolicy.decide(s, "2026-12-14", o, st, at(iso), LA());
+    }
+    static final RemindersConfig ON = new RemindersConfig(true, 12, 20);
+
+    static void reminderPolicy() {
+        eq("expected: before the window", 0, ReminderPolicy.expectedProtein(150, 8.0, 12, 20));
+        eq("expected: at the first hour", 38, ReminderPolicy.expectedProtein(150, 12.0, 12, 20));
+        eq("expected: 3 pm", 75, ReminderPolicy.expectedProtein(150, 15.0, 12, 20));
+        eq("expected: 6 pm", 113, ReminderPolicy.expectedProtein(150, 18.0, 12, 20));
+        eq("expected: at the last hour", 138, ReminderPolicy.expectedProtein(150, 20.0, 12, 20));
+        eq("expected: after the window it is the whole floor", 150, ReminderPolicy.expectedProtein(150, 23.0, 12, 20));
+        eq("config: bad order", "bad-reminder-order", new RemindersConfig(true, 20, 12).problem());
+        eq("config: bad hour", "bad-reminder-hours", new RemindersConfig(true, -1, 12).problem());
+        eq("config: good", null, new RemindersConfig(true, 12, 20).problem());
+        eq("snapshot: bad reminders rejected", "bad-reminder-order", SnapshotValidator.validate(rem(false, "2026-12-14", 0, 0, PANTRY, new RemindersConfig(true, 20, 12))));
+        eq("snapshot: good reminders accepted", null, SnapshotValidator.validate(rem(false, "2026-12-14", 0, 0, PANTRY, ON)));
+        eq("snapshot: older snapshots without the block are fine", null, SnapshotValidator.validate(snap("2026-12-14", 0, 0)));
+
+        // 12:00 PST = 20:00Z, 15:00 = 23:00Z, 18:00 = 02:00Z next day, 20:00 = 04:00Z next day
+        String NOON = "2026-12-14T20:00:00Z", THREE = "2026-12-14T23:00:00Z", SIX = "2026-12-15T02:00:00Z", EIGHT = "2026-12-15T04:00:00Z";
+        ReminderPolicy.Decision d;
+        eq("silent: no snapshot", false, ReminderPolicy.decide(null, "2026-12-14", OutboxState.EMPTY, ReminderState.EMPTY, at(NOON), LA()).notify);
+        eq("silent: no reminders block", "off", decide(snap("2026-12-14", 0, 0), NOON, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        eq("silent: switched off", "off", decide(rem(false, "2026-12-14", 0, 0, PANTRY, new RemindersConfig(false, 12, 20)), NOON, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        check("silent: hidden mode (no numbers to judge)", !decide(rem(true, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        eq("silent: hidden says why", "hidden mode: no nutrition numbers", decide(rem(true, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        eq("silent: before your hours", "outside your hours", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), "2026-12-14T19:59:00Z", OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        eq("silent: after your hours", "outside your hours", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), "2026-12-15T05:00:00Z", OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        check("speaks: still inside the last hour", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), "2026-12-15T04:55:00Z", OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        eq("silent: floor reached", "floor reached", decide(rem(false, "2026-12-14", 150, 1500, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        eq("silent: floor exceeded", "floor reached", decide(rem(false, "2026-12-14", 190, 1500, PANTRY, ON), SIX, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        check("silent: no floor set", !decide(new Snapshot(1, "s", 1, "2026-12-14", false, "Single Session", 0, 0, 150, 0, 1700, 1900, new String[0], PANTRY, null, null, null, null, "auto", ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+
+        d = decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("speaks: nothing logged at the first check", d.notify);
+        eq("speaks: title", "Protein check-in", d.title);
+        check("speaks: says nothing is logged", d.body.startsWith("Nothing logged yet. Your floor is 150g today."));
+        check("speaks: suggests saved foods", d.body.contains("Try ") && d.body.contains("g)."));
+        check("speaks: one-tap action is the first suggested food", d.action != null && d.body.contains(d.action.name));
+        d = decide(rem(false, "2026-12-14", 40, 600, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("speaks: behind pace at 3 pm (expected 75, have 40)", d.notify && d.body.startsWith("You're 35g behind pace: 40 of 150g so far."));
+        eq("speaks: reason", "behind pace by 35g", d.reason);
+        check("silent: on pace at 3 pm", !decide(rem(false, "2026-12-14", 60, 800, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        eq("silent: on pace says by how much", "on pace (60/150g, behind 15g)", decide(rem(false, "2026-12-14", 60, 800, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY).reason);
+        check("edge: exactly 20g behind speaks", decide(rem(false, "2026-12-14", 55, 800, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        check("edge: 19g behind does not", !decide(rem(false, "2026-12-14", 56, 800, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        // a higher floor raises the bar to 10% of the floor
+        Snapshot big = new Snapshot(1, "s", 1, "2026-12-14", false, "Single Session", 140, 300, 300, 800, 1700, 1900, new String[0], PANTRY, null, null, null, null, "auto", ON);
+        check("threshold: 10% of a 300g floor is 30g, so 25g behind is fine", !decide(big, THREE, OutboxState.EMPTY, ReminderState.EMPTY).notify); // expected 150, have 140 -> 10
+        d = decide(rem(false, "2026-12-14", 100, 1200, PANTRY, ON), EIGHT, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("last call: 50g short at the last hour", d.notify && d.body.startsWith("Last call: 50g to reach your 150g floor (100g so far)."));
+        eq("last call: reason", "last call by 50g", d.reason);
+        check("last call: 15g short is close enough", !decide(rem(false, "2026-12-14", 135, 1600, PANTRY, ON), EIGHT, OutboxState.EMPTY, ReminderState.EMPTY).notify);
+        check("last call: close enough is reported as on pace", decide(rem(false, "2026-12-14", 135, 1600, PANTRY, ON), EIGHT, OutboxState.EMPTY, ReminderState.EMPTY).reason.startsWith("on pace"));
+
+        // widget taps that the app has not applied yet still count
+        OutboxState pend = OutboxLogic.tap(OutboxState.EMPTY, new Staple(uuid(900), "Big shake", 45, 300, 5, 5), uuid(901), "2026-12-14", at(NOON) - 60_000L).state;
+        check("pending: a 45g widget meal means you are not behind at noon", !decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, pend, ReminderState.EMPTY).notify);
+        Snapshot appliedSnap = new Snapshot(1, "s", 1, "2026-12-14", false, "Single Session", 0, 150, 150, 0, 1700, 1900, new String[] {uuid(901)}, PANTRY, null, null, null, null, "auto", ON);
+        check("pending: once the app applied it, it is not counted twice", decide(appliedSnap, NOON, pend, ReminderState.EMPTY).notify);
+        // calories pressed by a pending meal change what fits
+        check("stale snapshot (yesterday) is treated as nothing logged today", decide(rem(false, "2026-12-13", 140, 1800, PANTRY, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY).body.startsWith("Nothing logged yet"));
+
+        // limits
+        ReminderState two = new ReminderState("2026-12-14", 2, at("2026-12-14T16:00:00Z"), "x", 0);
+        check("limit: two sent, a third is allowed", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), SIX, OutboxState.EMPTY, two).notify);
+        ReminderState three = new ReminderState("2026-12-14", 3, at("2026-12-14T16:00:00Z"), "x", 0);
+        eq("limit: three a day is the cap", "already sent 3 today", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), SIX, OutboxState.EMPTY, three).reason);
+        ReminderState yesterday = new ReminderState("2026-12-13", 3, at("2026-12-13T23:00:00Z"), "x", 0);
+        check("limit: yesterday's count does not carry over", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, yesterday).notify);
+        ReminderState recent = new ReminderState("2026-12-14", 1, at(NOON) - 30 * 60_000L, "x", 0);
+        eq("limit: not twice within 90 minutes", "one was sent very recently", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, recent).reason);
+        ReminderState earlier = new ReminderState("2026-12-14", 1, at(NOON) - 100 * 60_000L, "x", 0);
+        check("limit: after 90 minutes it may speak again", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, earlier).notify);
+        ReminderState future = new ReminderState("2026-12-14", 1, at(NOON) + 3_600_000L, "x", 0);
+        check("limit: a clock that moved backwards does not silence it forever", decide(rem(false, "2026-12-14", 0, 0, PANTRY, ON), NOON, OutboxState.EMPTY, future).notify);
+
+        // suggestions
+        d = decide(rem(false, "2026-12-14", 0, 0, new Staple[0], ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("no saved foods: still nudges, with no suggestion and no button", d.notify && d.action == null && !d.body.contains("Try "));
+        d = decide(rem(false, "2026-12-14", 0, 0, new Staple[] {F("Rice", 4, 200), F("Apple", 1, 95)}, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("only low-protein foods: no suggestion", d.notify && d.action == null);
+        d = decide(rem(false, "2026-12-14", 0, 0, new Staple[] {F("Big Steak", 40, 800)}, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("a suggestion that does not fit the calorie room is still offered as a start when nothing else exists", d.body.contains("Big Steak"));
+        d = decide(rem(false, "2026-12-14", 0, 0, new Staple[] {F("A Very Long Food Name That Will Not Fit In A Notification", 30, 150)}, ON), NOON, OutboxState.EMPTY, ReminderState.EMPTY);
+        check("long food names are clipped", d.body.contains("\u2026") && d.body.length() < 140);
+        // the same inputs always give the same answer
+        ReminderPolicy.Decision a = decide(rem(false, "2026-12-14", 40, 600, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY);
+        ReminderPolicy.Decision b = decide(rem(false, "2026-12-14", 40, 600, PANTRY, ON), THREE, OutboxState.EMPTY, ReminderState.EMPTY);
+        eq("deterministic", a.body, b.body);
+    }
+
+    static void reminderCodec() {
+        ReminderState s = new ReminderState("2026-12-14", 2, 1765700000000L, "behind pace by 35g", 1765700100000L);
+        ReminderState b = ReminderCodec.decode(ReminderCodec.encode(s));
+        eq("remindercodec: day", "2026-12-14", b.day);
+        eq("remindercodec: sent", 2, b.sent);
+        eq("remindercodec: lastSentAt", 1765700000000L, b.lastSentAt);
+        eq("remindercodec: reason", "behind pace by 35g", b.lastReason);
+        eq("remindercodec: lastCheckAt", 1765700100000L, b.lastCheckAt);
+        eq("remindercodec: empty roundtrip", 0, ReminderCodec.decode(ReminderCodec.encode(ReminderState.EMPTY)).sent);
+        eq("remindercodec: a pipe in the reason cannot break parsing", "a/b", ReminderCodec.decode(ReminderCodec.encode(new ReminderState("2026-12-14", 1, 1, "a|b", 1))).lastReason);
+        eq("remindercodec: a long reason is cut", 80, ReminderCodec.decode(ReminderCodec.encode(new ReminderState("2026-12-14", 1, 1, "x".repeat(500), 1))).lastReason.length());
+        eq("remindercodec: null", 0, ReminderCodec.decode(null).sent);
+        eq("remindercodec: garbage", 0, ReminderCodec.decode("hello|world").sent);
+        eq("remindercodec: negative count rejected", 0, ReminderCodec.decode("R|1|2026-12-14|-3|0|0|x").sent);
+        eq("remindercodec: absurd count rejected", 0, ReminderCodec.decode("R|1|2026-12-14|99999|0|0|x").sent);
+        Random rnd = new Random(11);
+        boolean threw = false;
+        for (int i = 0; i < 300; i++) {
+            StringBuilder sb = new StringBuilder();
+            int len = rnd.nextInt(80);
+            for (int j = 0; j < len; j++) sb.append((char) (rnd.nextInt(3) == 0 ? "|R1-0123456789".charAt(rnd.nextInt(14)) : 32 + rnd.nextInt(90)));
+            try { ReminderCodec.decode(sb.toString()); } catch (Throwable t) { threw = true; }
+        }
+        check("remindercodec: 300 random inputs never throw", !threw);
+        ReminderState st = ReminderState.EMPTY.checked("on pace", 5L);
+        eq("state: a check does not count as a send", 0, st.sentOn("2026-12-14"));
+        ReminderState sent = ReminderState.EMPTY.notified("2026-12-14", "behind", 9L).notified("2026-12-14", "behind", 10L);
+        eq("state: sends are counted per day", 2, sent.sentOn("2026-12-14"));
+        eq("state: a new day starts again", 0, sent.sentOn("2026-12-15"));
+        eq("state: first send of a new day resets the count", 1, sent.notified("2026-12-15", "x", 11L).sentOn("2026-12-15"));
     }
 }

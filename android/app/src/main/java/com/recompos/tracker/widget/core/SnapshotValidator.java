@@ -19,6 +19,10 @@ public final class SnapshotValidator {
             String st = s.steps.problem();
             if (st != null) return st;
         }
+        if (s.reminders != null) {
+            String rp = s.reminders.problem();
+            if (rp != null) return rp;
+        }
         if (!SizeClass.isValidPref(s.layout)) return "bad-layout";
         if (s.hidden) {
             // Hidden mode must carry no nutrition/weight data at all. Reject (do not just ignore) any that sneaks in.

@@ -5,4 +5,5 @@
     <exclude domain="sharedpref" path="recompos_widget_diag_v1.xml" />
     <exclude domain="sharedpref" path="recompos_widget_outbox_v1.xml" />
     <exclude domain="sharedpref" path="recompos_widget_steps_v1.xml" />
+    <exclude domain="sharedpref" path="recompos_widget_reminder_v1.xml" />
 </full-backup-content>

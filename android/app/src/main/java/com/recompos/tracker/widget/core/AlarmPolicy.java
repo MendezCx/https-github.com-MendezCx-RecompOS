@@ -17,6 +17,11 @@ public final class AlarmPolicy {
         return stepsEnabled && dashboardWidgets > 0;
     }
 
+    /** The reminder alarm exists only while check-ins are on and there are nutrition numbers to judge. */
+    public static boolean shouldRemind(boolean enabled, boolean hidden) {
+        return enabled && !hidden;
+    }
+
     /** One wake-up a day is worth it for an accurate step baseline and an on-time rollover; otherwise stay non-waking. */
     public static boolean midnightShouldWake(boolean stepsEnabled) {
         return stepsEnabled;
