@@ -59,6 +59,24 @@ const cleanItem = (p) => ({
   fats: Math.round(Number(p?.fats) || 0)
 });
 
+// Copies the words off a screenshot or PDF of a notes app. It only TRANSCRIBES: the app's own reader (noteParser) does the understanding,
+// and the person can fix the text before anything is read. mimeType: image/png, image/jpeg, application/pdf ...
+export async function transcribeNote(base64, mimeType = 'image/jpeg') {
+  const text = await generate(
+    [
+      {
+        text:
+          'Transcribe ALL the text in this file exactly as written, one line of text per line. Keep spelling mistakes, abbreviations, numbers, ' +
+          'and symbols (x, \u00d7, ~, @, \u00b0, &, +, -, brackets) exactly as they appear. Do not correct, add, remove, reorder, summarize or explain ' +
+          'anything. Do not use markdown. If text is cut off at the top or bottom, transcribe what is visible. Return only the transcribed text.'
+      },
+      { inline_data: { mime_type: mimeType, data: base64 } }
+    ],
+    { json: false }
+  );
+  return String(text || '').replace(/^\s*```[a-z]*\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim().slice(0, 60000);
+}
+
 // A food photo, optionally with the person's own note about what is in it ("carne asada and 3 eggs").
 // The note says WHAT the food is; the photo is used for portion sizes and anything the note left out.
 // Returns one item per distinct food so each can be corrected separately. Saved foods are reused exactly.

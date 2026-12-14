@@ -10,6 +10,7 @@ import { saveAndShare } from './exporter';
 import { recordPublish, recordSkip, recordLaunch, recordDrain, recordSteps } from './widgetStatus';
 import { mergeSteps } from './logic/steps';
 import { snoozeUntil } from './logic/backup';
+import { applyPlan } from './logic/noteImport';
 import { applyWidgetActions, validateAction } from './logic/widgetActions';
 import { buildSnapshot, validateLaunchTarget, validateTemplateId } from './logic/widgetSnapshot';
 
@@ -226,6 +227,13 @@ export function AppProvider({ children }) {
     showToast('Step counting is on.'); // also replaces any earlier error message
     syncSteps(true);
     return { ok: true };
+  };
+
+  // Saves a reviewed workout-note plan. Computed from the current store in one step, then stored.
+  const importWorkouts = (plan, { adjustBase = true } = {}) => {
+    const result = applyPlan(storeRef.current, plan, { idGen: uid, adjustBase });
+    setStore(result.store);
+    return result.summary;
   };
 
   // Back up everything to a file you can keep. The "last backup" time goes INTO the file, so a restore is not nagged straight away.
@@ -575,7 +583,7 @@ export function AppProvider({ children }) {
     saveTemplate, deleteTemplate, startTemplate, endTemplate,
     addPhotoMeta, deletePhoto,
     confirm, setConfirm, undo, doClear, handleUndo, toast, showToast,
-    rest, startRest, stopRest, addRest, saveFailed, publishWidgetsNow, drainWidgetActions, applyRestoredStore, setTrackSteps, syncSteps, backupNow, snoozeBackup, setProteinReminders
+    rest, startRest, stopRest, addRest, saveFailed, publishWidgetsNow, drainWidgetActions, applyRestoredStore, setTrackSteps, syncSteps, backupNow, snoozeBackup, setProteinReminders, importWorkouts
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

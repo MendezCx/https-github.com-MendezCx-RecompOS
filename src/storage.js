@@ -61,7 +61,11 @@ export const DEFAULT_SETTINGS = {
   startWeight: 168,
   startDate: '2026-10-26',
   baseSessions: 28,
-  baseTwoADay: 11
+  baseTwoADay: 11,
+  // The last day your starting totals already cover. Importing a note for an earlier day lowers the totals by what is imported.
+  baseThroughDate: '2026-12-11',
+  // Exercise spellings you have matched while importing notes ("Cabel Lateral Raises" -> "Cable Lateral Raises").
+  noteAliases: {}
 };
 
 export const emptyDay = () => ({
@@ -90,6 +94,15 @@ const readJSON = (key) => {
 const hourOr = (v, d) => (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 23 && v !== '' && v !== null ? Number(v) : d);
 const dateOr = (v, d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : d);
 const countOr = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100000 && v !== '' && v !== null ? Math.round(Number(v)) : d);
+const cleanAliases = (a) => {
+  const out = {};
+  if (a && typeof a === 'object' && !Array.isArray(a)) {
+    Object.entries(a).slice(0, 400).forEach(([k, v]) => {
+      if (typeof k === 'string' && typeof v === 'string' && k.length >= 1 && k.length <= 80 && v.length <= 60 && v.trim()) out[k] = v;
+    });
+  }
+  return out;
+};
 const normalizeSettings = (s) => ({
   ...DEFAULT_SETTINGS,
   ...(s || {}),
@@ -111,7 +124,9 @@ const normalizeSettings = (s) => ({
   startWeight: Number(s?.startWeight) >= 40 && Number(s?.startWeight) <= 700 ? Number(s.startWeight) : s?.startWeight === 0 ? 0 : 168,
   startDate: dateOr(s?.startDate, '2026-10-26'),
   baseSessions: countOr(s?.baseSessions, 28),
-  baseTwoADay: countOr(s?.baseTwoADay, 11)
+  baseTwoADay: countOr(s?.baseTwoADay, 11),
+  baseThroughDate: dateOr(s?.baseThroughDate, '2026-12-11'),
+  noteAliases: cleanAliases(s?.noteAliases)
 });
 
 // Body measurements other than waist (waist keeps its own field). Only known sites, only text values.

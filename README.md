@@ -38,7 +38,7 @@ Install over the old APK to keep your data.
 ```
 npm test
 ```
-464 JS tests + 504 plain-Java widget-core tests (`npm run test:widget-core`) + a 257-check native simulation (`npm run test:widget-sim`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+631 JS tests + 504 plain-Java widget-core tests (`npm run test:widget-core`) + a 257-check native simulation (`npm run test:widget-sim`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
 the UI flows. They run in CI too, but never block the APK build.
 
 ## Gemini key
@@ -50,3 +50,6 @@ Snap a meal with a note that steers Gemini (dark in-app chooser), a four-section
 
 ## v2.6
 Built to sit next to your Google Sheet: rows paste in your sheet's exact column layout (including Steps, per-exercise set numbers and the Total row), a catch-up copy for every day your sheet is missing, benchmark rows, a note on each set, your exercises in the library, and lifetime stats with an editable starting point. See `docs/V2.6.md`.
+
+## v2.7
+Import a workout from your notes app: paste text or upload screenshots, PDFs or text files, check the words, review every set, and save. Recognises your shorthand (bar weights, right/left hand, two-a-days), remembers the exercise spellings you confirm, and keeps your lifetime totals correct when you import older days. See `docs/V2.7.md`.

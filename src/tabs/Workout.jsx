@@ -5,6 +5,7 @@ import { useApp } from '../state';
 import { dayStats } from '../derived';
 import { ExerciseCard, FreeLog, PlateCalc, StrengthChart, TemplateManager } from '../components/WorkoutParts';
 import { EditSetModal } from '../components/EditModals';
+import { NoteImportCard } from '../components/NoteImport';
 
 export default function Workout() {
   const app = useApp();
@@ -67,6 +68,7 @@ export default function Workout() {
       {active && active.exercises.map((spec) => <ExerciseCard key={spec.exercise} spec={spec} onEditSet={setEdit} />)}
 
       <FreeLog onEditSet={setEdit} />
+      <NoteImportCard />
       <PlateCalc />
 
       {muscle.length > 0 && (
