@@ -18,6 +18,7 @@ const randomId = () => {
 export function createPublisher(send, { sessionId = randomId(), now = () => Date.now(), forceThrottleMs = 2000, onResult = null } = {}) {
   let seq = 0;
   let inFlight = null;
+  let running = false; // cleared by the loop itself, synchronously, the moment it has nothing left to send
   let pending = null; // { snapshot, force }
   let lastKey = null; // content of the last snapshot native confirmed
   let lastSendAt = -Infinity;
@@ -30,25 +31,42 @@ export function createPublisher(send, { sessionId = randomId(), now = () => Date
     }
   };
 
+  // The loop owns `running`: it is cleared in this function's own finally, i.e. synchronously at the moment the loop
+  // has checked `pending` for the last time. (Clearing it from a .then/.finally callback or after an extra await leaves a
+  // one-tick gap in which a second publish() sees "running", stores itself in `pending`, and is never sent.)
   const run = async () => {
-    while (pending) {
-      const { snapshot, force, immediate } = pending;
-      pending = null;
-      const key = JSON.stringify(snapshot);
-      const sameContent = key === lastKey;
-      const forced = force && (immediate || now() - lastSendAt >= forceThrottleMs);
-      if (sameContent && !forced) continue;
-      try {
-        seq += 1;
-        lastSendAt = now();
-        const res = await send({ ...snapshot, sessionId, seq });
-        report({ seq, accepted: res ? res.accepted : undefined, reason: res ? res.reason : undefined, widgets: res ? res.widgets : undefined });
-        if (res && res.accepted === false) continue; // rejected or stale: not confirmed, so a later publish retries
-        lastKey = key;
-      } catch (e) {
-        // never throws into the app, but the failure is REPORTED so it can be shown instead of hidden
-        report({ seq, error: String((e && e.message) || e) });
+    let outcome = { accepted: false, skipped: true }; // what the NEWEST publication ended up as
+    try {
+      while (pending) {
+        const { snapshot, force, immediate } = pending;
+        pending = null;
+        const key = JSON.stringify(snapshot);
+        const sameContent = key === lastKey;
+        const forced = force && (immediate || now() - lastSendAt >= forceThrottleMs);
+        if (sameContent && !forced) {
+          outcome = { accepted: true, deduped: true }; // native already has exactly this
+          continue;
+        }
+        try {
+          seq += 1;
+          lastSendAt = now();
+          const res = await send({ ...snapshot, sessionId, seq });
+          report({ seq, accepted: res ? res.accepted : undefined, reason: res ? res.reason : undefined, widgets: res ? res.widgets : undefined });
+          if (res && res.accepted === false) {
+            outcome = { accepted: false, reason: res.reason }; // rejected or stale: not confirmed, so a later publish retries
+            continue;
+          }
+          lastKey = key;
+          outcome = { accepted: true };
+        } catch (e) {
+          // never throws into the app, but the failure is REPORTED so it can be shown instead of hidden
+          report({ seq, error: String((e && e.message) || e) });
+          outcome = { accepted: false, error: String((e && e.message) || e) };
+        }
       }
+      return outcome;
+    } finally {
+      running = false;
     }
   };
 
@@ -60,10 +78,9 @@ export function createPublisher(send, { sessionId = randomId(), now = () => Date
         force: force || (pending ? pending.force : false),
         immediate: immediate || (pending ? pending.immediate : false)
       };
-      if (!inFlight) {
-        inFlight = run().finally(() => {
-          inFlight = null;
-        });
+      if (!running) {
+        running = true;
+        inFlight = run();
       }
       return inFlight;
     },

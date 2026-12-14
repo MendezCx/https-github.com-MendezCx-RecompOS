@@ -12,6 +12,14 @@ public final class ViewModelBuilder {
     private ViewModelBuilder() {}
 
     public static WidgetViewModel build(Snapshot snap, String nowDate) {
+        return build(snap, nowDate, 0, 0);
+    }
+
+    /**
+     * @param pendingProtein/pendingCalories widget-logged meals the app has not applied yet (see OutboxLogic.pendingTotals),
+     *                                       added so every widget reflects a tap immediately, even with the app closed.
+     */
+    public static WidgetViewModel build(Snapshot snap, String nowDate, int pendingProtein, int pendingCalories) {
         WidgetViewModel vm = new WidgetViewModel();
         boolean haveNow = DateKey.isValid(nowDate);
         vm.dateLabel = haveNow ? DateKey.shortLabel(nowDate) : "";
@@ -35,8 +43,8 @@ public final class ViewModelBuilder {
         vm.state = sameDay ? WidgetViewModel.State.READY : WidgetViewModel.State.NEW_DAY;
         vm.dayType = snap.dayType;
 
-        vm.protein = sameDay ? snap.protein : 0;
-        vm.calories = sameDay ? snap.calories : 0;
+        vm.protein = Math.max(0, (sameDay ? snap.protein : 0) + pendingProtein);
+        vm.calories = Math.max(0, (sameDay ? snap.calories : 0) + pendingCalories);
 
         int proteinMax = Math.max(1, snap.proteinMax);
         int calMax = Math.max(1, snap.calMax);

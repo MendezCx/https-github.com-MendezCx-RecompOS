@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { Flame, Target, TrendingUp, Settings as SettingsIcon } from 'lucide-react';
-import { Card, NumField, Empty } from '../components/ui';
+import { Card, NumField, Empty, Btn } from '../components/ui';
+import { getWidgetStatus, subscribeWidgetStatus } from '../widgetStatus';
+import { bridge } from '../widgetBridge';
 import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
@@ -10,7 +12,9 @@ import { sum } from '../logic/dates';
 
 export default function Dashboard() {
   const app = useApp();
-  const { day, days, settings, updateDay, setSetting, setDayTypeCal, setTab, setViewDate } = app;
+  const { day, days, settings, updateDay, setSetting, setDayTypeCal, setTab, setViewDate, setTrackSteps, syncSteps } = app;
+  const stepStatus = useSyncExternalStore(subscribeWidgetStatus, getWidgetStatus).lastSteps;
+  const [stepMsg, setStepMsg] = useState('');
   const st = dayStats(app);
   const [showSettings, setShowSettings] = useState(false);
   const names = Object.keys(settings.dayTypes);
@@ -82,6 +86,71 @@ export default function Dashboard() {
         </Card>
       </button>
 
+      {!settings.trackSteps && bridge.isAvailable() && (
+        <Card title="Steps" right={<span className="text-xs text-zinc-500">off</span>}>
+          <p className="text-xs leading-relaxed text-zinc-400">
+            Count your steps with this phone's built-in step sensor and see them here and on the Dashboard widget. Android will ask for the
+            "Physical activity" permission. This stays off until you turn it on.
+          </p>
+          <Btn
+            variant="primary"
+            className="w-full py-2.5"
+            onClick={async () => {
+              setStepMsg('');
+              const r = await setTrackSteps(true);
+              if (!r.ok) setStepMsg(r.message);
+            }}
+          >
+            Turn on step counting
+          </Btn>
+          {stepMsg && <p className="text-xs leading-relaxed text-amber-300">{stepMsg}</p>}
+        </Card>
+      )}
+
+      {settings.trackSteps && (
+        <Card title="Steps" right={<span className="text-xs text-zinc-400">goal {Number(settings.stepGoal).toLocaleString()}</span>}>
+          <div className="flex items-end justify-between">
+            <div className="text-2xl font-bold text-white">
+              {(Number(day.steps) || 0).toLocaleString()}
+              <span className="text-xs font-normal text-zinc-400"> steps</span>
+            </div>
+            <div className="text-[11px] text-zinc-400">
+              {Number(day.steps) >= settings.stepGoal ? 'goal reached' : `${Math.max(0, settings.stepGoal - (Number(day.steps) || 0)).toLocaleString()} to go`}
+            </div>
+          </div>
+          <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
+            <div className="h-full rounded-full bg-sky-400 transition-all" style={{ width: `${Math.min(100, Math.round(((Number(day.steps) || 0) / Math.max(1, settings.stepGoal)) * 100))}%` }} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-zinc-500">
+              {stepMsg ||
+                (!stepStatus
+                  ? 'Waiting for the first reading from the phone.'
+                  : stepStatus.sensor === false
+                    ? 'This phone has no step counter.'
+                    : stepStatus.permitted === false
+                      ? 'Allow "Physical activity" for RecompOS in Android settings.'
+                      : stepStatus.error
+                        ? `Could not read steps: ${stepStatus.error}`
+                        : stepStatus.ok
+                          ? `Updated ${new Date(stepStatus.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Counts steps while you carry the phone.`
+                          : 'The phone has not answered yet, so this may be behind. Walk a few steps and tap Refresh.')}
+            </p>
+            <Btn
+              variant="outline"
+              className="shrink-0 py-1"
+              onClick={async () => {
+                setStepMsg('Reading...');
+                const rep = await syncSteps(true);
+                setStepMsg(!rep ? 'Could not reach the step sensor.' : rep.ok ? 'Updated just now.' : 'No fresh reading yet. Walk a few steps and try again.');
+              }}
+            >
+              Refresh
+            </Btn>
+          </div>
+        </Card>
+      )}
+
       <Card title="Lifetime & session volume" right={<span className="text-xs text-zinc-400">{st.cumulativeSets} total sets</span>}>
         <div className="grid grid-cols-2 gap-3 pt-1">
           <div className="bg-zinc-950/70 border border-zinc-800/80 rounded-xl p-3">
@@ -148,12 +217,25 @@ export default function Dashboard() {
                 <NumField label="Add when ready (lb)" step="2.5" value={settings.increment} onChange={(v) => setSetting('increment', v)} />
               </div>
               <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input type="checkbox" aria-label="Count steps" checked={settings.trackSteps} onChange={(e) => setTrackSteps(e.target.checked)} className="accent-emerald-500" />
+                Count steps with the phone's step sensor
+              </label>
+              {settings.trackSteps && <NumField label="Daily step goal" value={settings.stepGoal} onChange={(v) => setSetting('stepGoal', v)} />}
+              <label className="block text-[11px] text-zinc-400">
+                Home-screen widget layout
+                <select aria-label="Widget layout" value={settings.widgetLayout} onChange={(e) => setSetting('widgetLayout', e.target.value)} className="mt-1 w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-emerald-500">
+                  <option value="auto">Auto (match the widget's size)</option>
+                  <option value="roomy">Roomy (larger text, more rows)</option>
+                  <option value="compact">Compact</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={settings.restEnabled} onChange={(e) => setSetting('restEnabled', e.target.checked)} className="accent-emerald-500" />
                 Start rest timer after each set
               </label>
               <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={settings.widgetHideSensitive} onChange={(e) => setSetting('widgetHideSensitive', e.target.checked)} className="accent-emerald-500" />
-                Hide nutrition numbers on home-screen widgets
+                Hide nutrition and weight on home-screen widgets
               </label>
               <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={settings.showScore} onChange={(e) => setSetting('showScore', e.target.checked)} className="accent-emerald-500" />

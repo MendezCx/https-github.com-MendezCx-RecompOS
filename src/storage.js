@@ -38,7 +38,14 @@ export const DEFAULT_SETTINGS = {
   showScore: true,
   customExercises: [],
   // Home-screen widgets: when true, widgets receive NO nutrition numbers at all (not even stored natively).
-  widgetHideSensitive: false
+  widgetHideSensitive: false,
+  // Up to 4 food ids pinned to the quick-log widget (topped up with your most frequent foods).
+  widgetStapleIds: [],
+  // Step counting with the phone's built-in step sensor. OFF until you turn it on (it asks Android for permission).
+  trackSteps: false,
+  stepGoal: 8000,
+  // Home-screen widget layout: 'auto' picks by the size your launcher gives each widget; or force 'roomy' / 'compact'.
+  widgetLayout: 'auto'
 };
 
 export const emptyDay = () => ({
@@ -48,6 +55,7 @@ export const emptyDay = () => ({
   waist: '',
   sleep: '',
   soreness: {},
+  steps: 0,
   dayType: 'Single Session',
   splitFocus: '',
   templateId: ''
@@ -67,7 +75,11 @@ const normalizeSettings = (s) => ({
   ...(s || {}),
   dayTypes: { ...DEFAULT_SETTINGS.dayTypes, ...((s && s.dayTypes) || {}) },
   plates: Array.isArray(s?.plates) && s.plates.length ? s.plates : DEFAULT_SETTINGS.plates,
-  customExercises: Array.isArray(s?.customExercises) ? s.customExercises : []
+  customExercises: Array.isArray(s?.customExercises) ? s.customExercises : [],
+  widgetStapleIds: Array.isArray(s?.widgetStapleIds) ? s.widgetStapleIds.filter((x) => typeof x === 'string').slice(0, 4) : [],
+  trackSteps: !!s?.trackSteps,
+  stepGoal: Number.isFinite(Number(s?.stepGoal)) && Number(s.stepGoal) > 0 ? Math.min(200000, Math.round(Number(s.stepGoal))) : 8000,
+  widgetLayout: ['auto', 'roomy', 'compact'].includes(s?.widgetLayout) ? s.widgetLayout : 'auto'
 });
 
 const normalizeDays = (days) => {
@@ -78,7 +90,8 @@ const normalizeDays = (days) => {
       ...d,
       meals: Array.isArray(d?.meals) ? d.meals : [],
       sets: Array.isArray(d?.sets) ? d.sets : [],
-      soreness: d && typeof d.soreness === 'object' && d.soreness ? d.soreness : {}
+      soreness: d && typeof d.soreness === 'object' && d.soreness ? d.soreness : {},
+      steps: Number.isFinite(Number(d?.steps)) && Number(d.steps) > 0 ? Math.round(Number(d.steps)) : 0
     };
   });
   return out;
@@ -110,7 +123,11 @@ export const normalizeStore = (raw) => {
     settings: normalizeSettings(raw?.settings),
     foods: Array.isArray(raw?.foods) ? raw.foods : foodsFromHistory(days),
     templates: Array.isArray(raw?.templates) && raw.templates.length ? raw.templates : DEFAULT_TEMPLATES,
-    photos: Array.isArray(raw?.photos) ? raw.photos : []
+    photos: Array.isArray(raw?.photos) ? raw.photos : [],
+    // ids of widget-logged actions already applied (idempotency). Device-local bookkeeping: never part of a backup.
+    widgetApplied: Array.isArray(raw?.widgetApplied)
+      ? raw.widgetApplied.filter((a) => a && typeof a.id === 'string' && Number.isFinite(a.at))
+      : []
   };
 };
 
@@ -146,8 +163,11 @@ export function saveStore(store) {
 }
 
 // ---- Backup / restore (photos live on the device file system and are not part of the JSON) ----
-export const buildBackupJSON = (store) =>
-  JSON.stringify({ app: 'RecompOS', version: 4, exportedAt: new Date().toISOString(), ...store }, null, 2);
+export const buildBackupJSON = (store) => {
+  // widgetApplied is device-local bookkeeping for the home-screen widgets, so it is deliberately left out.
+  const { widgetApplied, ...rest } = store; // eslint-disable-line no-unused-vars
+  return JSON.stringify({ app: 'RecompOS', version: 4, exportedAt: new Date().toISOString(), ...rest }, null, 2);
+};
 
 const okNum = (v) => v !== null && v !== '' && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -196,12 +216,12 @@ export function buildCsv(store) {
   const { days, settings } = store;
   const header = [
     'Date', 'Day_Type', 'Split_Focus', 'Total_Sets', 'Session_Vol_lbs', 'Cumulative_Vol_lbs',
-    'Calories', 'Protein_g', 'Target_Cal_Range', 'Protein_Floor_Check', 'Weight_lbs', 'Waist_in', 'Sleep_hrs', 'Meals'
+    'Calories', 'Protein_g', 'Target_Cal_Range', 'Protein_Floor_Check', 'Weight_lbs', 'Waist_in', 'Sleep_hrs', 'Steps', 'Meals'
   ];
   let cumulative = Number(settings.baseVol) || 0;
   const rows = Object.keys(days)
     .sort()
-    .filter((d) => days[d].sets.length || days[d].meals.length || days[d].weight || days[d].waist)
+    .filter((d) => days[d].sets.length || days[d].meals.length || days[d].weight || days[d].waist || days[d].steps)
     .map((date) => {
       const d = days[date];
       const vol = d.sets.reduce((a, s) => a + Number(s.volume || 0), 0);
@@ -213,7 +233,7 @@ export function buildCsv(store) {
         date, d.dayType, d.splitFocus, d.sets.length, vol.toFixed(1), cumulative.toFixed(1), cal, prot,
         win ? `${win.minCal} - ${win.maxCal}` : '',
         prot >= settings.proteinFloor ? `HIT (${settings.proteinFloor}g+)` : 'IN PROGRESS',
-        d.weight, d.waist, d.sleep, d.meals.map((m) => m.name).join('; ')
+        d.weight, d.waist, d.sleep, d.steps || '', d.meals.map((m) => m.name).join('; ')
       ];
     });
   return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');

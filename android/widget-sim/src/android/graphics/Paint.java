@@ -1,0 +1,1 @@
+package android.graphics; public class Paint { public static final int ANTI_ALIAS_FLAG=1; public enum Style {STROKE,FILL} public enum Cap {ROUND} public enum Join {ROUND} public Paint(int f){} public void setColor(int c){} public void setStrokeWidth(float w){} public void setStyle(Style s){} public void setStrokeCap(Cap c){} public void setStrokeJoin(Join j){} }

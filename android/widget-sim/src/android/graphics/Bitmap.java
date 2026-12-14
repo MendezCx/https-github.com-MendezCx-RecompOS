@@ -1,0 +1,1 @@
+package android.graphics; public class Bitmap { public static int created=0; public final int w,h; public enum Config { ARGB_8888 } Bitmap(int w,int h){this.w=w;this.h=h;} public static Bitmap createBitmap(int w,int h,Config c){created++; return new Bitmap(w,h);} public int bytes(){return w*h*4;} }

@@ -3,6 +3,9 @@
 
 <uses-permission android:name="android.permission.CAMERA" />
 <uses-permission android:name="android.permission.VIBRATE" />
+<!-- Step counter: asked for at runtime, only when you turn "Track steps" on. -->
+<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+<uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -56,6 +59,47 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_dashboard_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.WorkoutWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_workout_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_workout_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ProgressWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_progress_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuickLogWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_quicklog_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quicklog_info" />
+        </receiver>
+
+        <!-- Quick-log taps and Undo. Not exported: only our own immutable PendingIntents can reach it. -->
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
 
         <!-- Midnight alarm + system broadcasts that ARE exempt from Android 8+ implicit-broadcast limits.
              ACTION_DATE_CHANGED is intentionally absent: it is not on that exemption list. -->

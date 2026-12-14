@@ -1,0 +1,1 @@
+package android.graphics; public class Canvas { public static int paths=0, circles=0, lines=0; public Canvas(Bitmap b){} public void drawLine(float a,float b,float c,float d,Paint p){lines++;} public void drawPath(Path p,Paint q){paths++;} public void drawCircle(float x,float y,float r,Paint p){circles++;} }

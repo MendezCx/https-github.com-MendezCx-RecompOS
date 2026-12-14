@@ -1,0 +1,1 @@
+package com.getcapacitor; public class PluginCall { public JSObject data; public JSObject resolved; public PluginCall(JSObject d){data=d;} public JSObject getData(){return data;} public void resolve(JSObject o){resolved=o;} public void resolve(){resolved=new JSObject();} }

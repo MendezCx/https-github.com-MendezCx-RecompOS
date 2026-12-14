@@ -12,12 +12,13 @@ result goes through an editable review step, and your corrections are remembered
 **Workout** — templates (Push/Pull/Legs, editable), "last time" numbers, double-progression suggestions, rest timer
 with vibration, plate calculator, PR detection against your own history, per-lift strength chart, edit any set.
 
+**Steps** — optional, off by default: counts with the phone's built-in step sensor (asks Android's Physical activity permission), saved per day, shown on the Dashboard and the 4×2 widget.
+
 **Progress** — daily check-in (weight, waist, sleep, soreness), smoothed trend weight, weekly report (optional Gemini
 write-up of summary stats only), optional Recomp Score, adaptive calorie estimate (asks before changing anything),
 muscle recovery guide, weekly sets per muscle group, protein calendar, private progress photos.
 
-**Home-screen widgets (Phase 1, read-only)** — 2×2 protein and 4×2 calorie/protein dashboard, local-first, refreshed after
-every successful save, deep-linked into the app. See `docs/WIDGETS.md` for how it works, its Android limits, and the device checklist.
+**Home-screen widgets** — five widgets: 2×2 protein+calories, 4×2 dashboard (with steps, trend weight, last meal), workout companion (next template with last performance), progress/trend weight, and quick food logging with Undo that works with the app closed. Local-first, deep-linked, privacy switch. See `docs/WIDGETS.md` for how it works, the duplicate-protection design, Android limits and the device checklist.
 
 **Export** — Google Sheet rows, CSV, full JSON backup + restore. (Photos stay on the phone and are not in backups.)
 
@@ -37,7 +38,7 @@ Install over the old APK to keep your data.
 ```
 npm test
 ```
-147 JS tests + 98 plain-Java widget-core tests (`npm run test:widget-core`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
+296 JS tests + 408 plain-Java widget-core tests (`npm run test:widget-core`) + a 208-check native simulation (`npm run test:widget-sim`): logic (parser, trend, adaptive calories, progression, plates, recovery, score, food memory, backup validation, storage migration) and
 the UI flows. They run in CI too, but never block the APK build.
 
 ## Gemini key

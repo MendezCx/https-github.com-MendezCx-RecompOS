@@ -1,0 +1,1 @@
+package android.content; public class ComponentName { public final Class<?> cls; public ComponentName(Context c, Class<?> k){cls=k;} }

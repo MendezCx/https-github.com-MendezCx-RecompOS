@@ -8,7 +8,7 @@ import { saveAndShare } from '../exporter';
 
 export default function Export() {
   const app = useApp();
-  const { day, store, setStore, setConfirm, viewDate } = app;
+  const { day, store, applyRestoredStore, setConfirm, viewDate } = app;
   const st = dayStats(app);
   const [copied, setCopied] = useState('');
   const [msg, setMsg] = useState('');
@@ -66,7 +66,7 @@ export default function Export() {
         body: `This replaces everything currently in the app with the backup (${n} logged day${n === 1 ? '' : 's'}, ${restored.foods.length} foods, ${restored.templates.length} templates). Progress photos are not part of backups and stay as they are. Back up first if you are unsure.`,
         confirmLabel: 'Restore',
         onConfirm: () => {
-          setStore((s) => ({ ...restored, photos: s.photos }));
+          applyRestoredStore(restored); // also discards any widget-logged meals queued before the restore
           flash('Backup restored.');
         }
       });

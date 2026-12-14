@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- updatePeriodMillis=0: no periodic polling (battery). Updates happen on data changes, midnight, time changes and boot. -->
+<!-- updatePeriodMillis=0: no periodic polling (battery). The class keeps its old name so a widget you already placed upgrades in place. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
     android:minHeight="110dp"
@@ -8,8 +8,8 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_protein"
-    android:previewLayout="@layout/widget_protein"
+    android:initialLayout="@layout/widget_today"
+    android:previewLayout="@layout/widget_today"
     android:description="@string/widget_protein_description"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

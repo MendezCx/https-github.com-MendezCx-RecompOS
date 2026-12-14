@@ -384,7 +384,14 @@ export function FrequentPanel() {
 
 // ---------- Food editor + manager + recipe builder ----------
 function FoodEditModal({ food, onClose }) {
-  const { saveFood, deleteFood } = useApp();
+  const { saveFood, deleteFood, settings, setSetting, showToast } = useApp();
+  const pinnedIds = settings.widgetStapleIds || [];
+  const pinned = !!food && pinnedIds.includes(food.id);
+  const togglePin = () => {
+    if (pinned) setSetting('widgetStapleIds', pinnedIds.filter((id) => id !== food.id));
+    else if (pinnedIds.length >= 4) showToast('The quick-log widget holds 4 foods. Unpin one first.');
+    else setSetting('widgetStapleIds', [...pinnedIds, food.id]);
+  };
   const [f, setF] = useState({ name: food?.name || '', protein: food?.protein || 0, calories: food?.calories || 0, carbs: food?.carbs || 0, fats: food?.fats || 0 });
   return (
     <Modal title={food ? 'Edit food' : 'New food'} onClose={onClose}>
@@ -395,12 +402,18 @@ function FoodEditModal({ food, onClose }) {
         <NumField label="Carbs (g)" value={f.carbs} onChange={(v) => setF({ ...f, carbs: v })} />
         <NumField label="Fats (g)" value={f.fats} onChange={(v) => setF({ ...f, fats: v })} />
       </div>
+      {food && (
+        <label className="flex items-center gap-2 text-xs text-zinc-300">
+          <input type="checkbox" aria-label="Pin to quick-log widget" checked={pinned} onChange={togglePin} className="accent-emerald-500" />
+          Pin to the quick-log widget ({pinnedIds.length}/4 pinned)
+        </label>
+      )}
       <div className="flex gap-2">
         <Btn variant="primary" className="flex-1" onClick={() => { if (f.name.trim()) { saveFood({ ...(food || {}), ...f, name: f.name.trim() }); onClose(); } }}>
           Save
         </Btn>
         {food && (
-          <Btn variant="danger" onClick={() => { deleteFood(food.id); onClose(); }}>
+          <Btn variant="danger" onClick={() => { if (pinned) setSetting('widgetStapleIds', pinnedIds.filter((id) => id !== food.id)); deleteFood(food.id); onClose(); }}>
             Delete
           </Btn>
         )}
@@ -469,7 +482,7 @@ function RecipeBuilder({ onClose }) {
 }
 
 export function FoodsManager() {
-  const { foods } = useApp();
+  const { foods, settings } = useApp();
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(null); // food | 'new'
   const [recipe, setRecipe] = useState(false);
@@ -498,6 +511,7 @@ export function FoodsManager() {
               <button key={f.id} type="button" onClick={() => setEdit(f)} className="w-full py-2 flex items-center justify-between text-left gap-2">
                 <span className="min-w-0">
                   <span className="block truncate text-xs text-zinc-100">
+                    {(settings.widgetStapleIds || []).includes(f.id) && <span title="Pinned to the quick-log widget" className="mr-1">📌</span>}
                     {f.name}
                     {f.kind !== 'food' && <span className="ml-1.5 rounded bg-zinc-800 px-1 text-[9px] uppercase text-zinc-400">{f.kind}</span>}
                   </span>

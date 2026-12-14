@@ -1,0 +1,1 @@
+package android.hardware; public class Sensor { public static final int TYPE_STEP_COUNTER = 19; public final int type; public Sensor(int t){type=t;} }

@@ -518,7 +518,7 @@ describe('persistence + upgrade', () => {
     await waitFor(() => expect(screen.getByText('Restore this backup?')).toBeTruthy());
     expect(saved().days[T].meals[0].name).toBe('Current meal'); // untouched until confirmed
     fireEvent.click(screen.getByText('Restore'));
-    expect(saved().days[T]).toBeUndefined();
+    await waitFor(() => expect(saved().days[T]).toBeUndefined()); // restore also clears the widget outbox first, so it is async
     expect(saved().days[Y].meals[0].name).toBe('Backed up meal');
     expect(saved().photos).toHaveLength(1);
   });

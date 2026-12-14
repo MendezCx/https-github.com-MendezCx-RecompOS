@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_protein_label">RecompOS protein</string>
-    <string name="widget_protein_description">Today\'s protein against your floor. Tap to open Nutrition.</string>
+    <string name="widget_protein_label">RecompOS today</string>
+    <string name="widget_protein_description">Protein and calories for today with progress bars. Tap to open Nutrition.</string>
     <string name="widget_dashboard_label">RecompOS dashboard</string>
-    <string name="widget_dashboard_description">Today\'s calories and protein at a glance. Tap to open the Dashboard.</string>
+    <string name="widget_dashboard_description">Protein, calories, steps, trend weight and your last meal. Tap to open the Dashboard.</string>
+    <string name="widget_workout_label">RecompOS workout</string>
+    <string name="widget_workout_description">Your next workout with last performance and what to try. Tap to open it.</string>
+    <string name="widget_progress_label">RecompOS progress</string>
+    <string name="widget_progress_description">Trend weight, weekly rate, and distance to goal with a sparkline.</string>
+    <string name="widget_quicklog_label">RecompOS quick log</string>
+    <string name="widget_quicklog_description">Log saved foods with one tap, even with the app closed. Includes Undo.</string>
     <string name="widget_placeholder_empty">Open RecompOS to set up this widget</string>
 </resources>

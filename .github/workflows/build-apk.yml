@@ -25,6 +25,8 @@ jobs:
         run: npm test
       - name: Widget core tests, plain Java 17 (blocking)
         run: bash scripts/test-widget-core.sh
+      - name: Widget glue simulation against Android fakes (blocking)
+        run: bash scripts/test-widget-sim.sh
       - name: Sync Capacitor Android & assemble debug APK
         run: |
           npx cap sync android

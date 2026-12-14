@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2x2 today, compact: for launchers that give the widget little height. Only RemoteViews-safe views (LinearLayout, FrameLayout, TextView, ProgressBar). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rc_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="9dp"
+    android:background="@drawable/widget_bg">
+
+    <LinearLayout
+        android:id="@+id/rc_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:gravity="bottom"
+                android:orientation="horizontal">
+                <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:importantForAccessibility="no"
+            android:text="PROTEIN"
+            android:textColor="@color/rc_muted"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+                <TextView
+            android:id="@+id/rc_protein_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:text="0"
+            android:textColor="@color/rc_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+                <TextView
+            android:id="@+id/rc_protein_target"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginBottom="2dp"
+            android:ellipsize="end"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:text=""
+            android:textColor="@color/rc_muted"
+            android:textSize="9sp" />
+                <TextView
+            android:id="@+id/rc_protein_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:text="-"
+            android:textColor="@color/rc_amber"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+            </LinearLayout>
+            <ProgressBar
+            android:id="@+id/rc_protein_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="3dp"
+            android:importantForAccessibility="no"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_emerald" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:gravity="bottom"
+                android:orientation="horizontal">
+                <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:importantForAccessibility="no"
+            android:text="CALORIES"
+            android:textColor="@color/rc_muted"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+                <TextView
+            android:id="@+id/rc_cal_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:text="0"
+            android:textColor="@color/rc_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+                <TextView
+            android:id="@+id/rc_cal_target"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginBottom="2dp"
+            android:ellipsize="end"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:text=""
+            android:textColor="@color/rc_muted"
+            android:textSize="9sp" />
+                <TextView
+            android:id="@+id/rc_cal_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:importantForAccessibility="no"
+            android:singleLine="true"
+            android:text="-"
+            android:textColor="@color/rc_muted"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+            </LinearLayout>
+            <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="3dp">
+            <ProgressBar
+            android:id="@+id/rc_cal_bar_sky"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="0dp"
+            android:importantForAccessibility="no"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_sky" />
+            <ProgressBar
+            android:id="@+id/rc_cal_bar_amber"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="0dp"
+            android:importantForAccessibility="no"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_amber"
+            android:visibility="gone" />
+        </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/rc_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:text="@string/widget_placeholder_empty"
+        android:textColor="@color/rc_muted"
+        android:textSize="12sp"
+        android:visibility="gone" />
+</LinearLayout>

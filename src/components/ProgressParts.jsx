@@ -149,6 +149,7 @@ export function WeeklyReport() {
         <Tile label="Avg protein" value={r.avgProtein === null ? '–' : `${r.avgProtein}g`} sub={`floor ${settings.proteinFloor}g`} />
         <Tile label="Training volume" value={r.volumeChangePct === null ? `${r.volCur.toLocaleString()} lb` : `${r.volumeChangePct > 0 ? '+' : ''}${r.volumeChangePct.toFixed(1)}%`} sub={r.volumeChangePct === null ? 'no prior week yet' : 'vs previous week'} />
         <Tile label="Workouts" value={`${r.sessions}${r.planned ? ` / ${r.planned}` : ''}`} sub="sessions" />
+        {r.avgSteps !== null && r.avgSteps !== undefined && <Tile label="Avg steps" value={r.avgSteps.toLocaleString()} sub={`goal ${Number(settings.stepGoal).toLocaleString()}`} />}
       </div>
       <div className="space-y-1">
         <div className="text-[11px] font-semibold text-emerald-400">What's working</div>

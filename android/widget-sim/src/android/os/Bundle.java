@@ -1,0 +1,1 @@
+package android.os; import java.util.*; public class Bundle { final Map<String,Integer> m = new HashMap<>(); public void putInt(String k,int v){m.put(k,v);} public int getInt(String k,int d){ Integer v=m.get(k); return v==null?d:v; } }

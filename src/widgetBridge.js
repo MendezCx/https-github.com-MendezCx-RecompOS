@@ -38,9 +38,90 @@ export const bridge = {
     if (!isAvailable()) return null;
     try {
       const res = await WidgetBridge.consumeLaunchTarget();
-      return { target: (res && res.target) || null };
+      return { target: (res && res.target) || null, templateId: (res && res.templateId) || null };
     } catch (e) {
       return { error: String((e && e.message) || e) };
+    }
+  },
+  // ---- phone step sensor (all of these never throw) ----
+  async stepsStatus() {
+    if (!isAvailable()) return { sensor: false, permitted: false, needsPermission: false, unavailable: true };
+    try {
+      return await WidgetBridge.stepsStatus();
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  },
+  async requestStepPermission() {
+    if (!isAvailable()) return { granted: false, sensor: false, unavailable: true };
+    try {
+      return await WidgetBridge.requestStepPermission();
+    } catch (e) {
+      return { granted: false, error: String((e && e.message) || e) };
+    }
+  },
+  // Takes one reading now and returns today's steps plus recently finished days.
+  async sampleSteps() {
+    if (!isAvailable()) return { ok: false, unavailable: true };
+    try {
+      return await WidgetBridge.sampleSteps();
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  },
+  async readSteps() {
+    if (!isAvailable()) return { ok: false, unavailable: true };
+    try {
+      return await WidgetBridge.readSteps();
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  },
+  // Widget-logged meals waiting for the app to apply them. Never throws.
+  async readOutbox() {
+    if (!isAvailable()) return { actions: [] };
+    try {
+      const res = await WidgetBridge.readOutbox();
+      if (res && res.error) return { error: String(res.error) };
+      return { actions: Array.isArray(res && res.actions) ? res.actions : [] };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  },
+  // Only call this AFTER the actions are persisted and published. Never throws.
+  async ackOutbox(ids) {
+    if (!isAvailable()) return { remaining: 0 };
+    try {
+      const res = await WidgetBridge.ackOutbox({ ids });
+      if (res && res.error) return { error: String(res.error) };
+      return { remaining: Number(res && res.remaining) || 0 };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  },
+  // A backup restore replaces everything, so pending widget actions from before it are discarded. Never throws.
+  async clearOutbox() {
+    if (!isAvailable()) return { cleared: true };
+    try {
+      const res = await WidgetBridge.clearOutbox();
+      return res && res.error ? { error: String(res.error) } : { cleared: true };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  },
+  async onOutboxChanged(callback) {
+    if (!isAvailable()) return () => {};
+    try {
+      const handle = await WidgetBridge.addListener('outboxChanged', () => callback());
+      return () => {
+        try {
+          handle.remove();
+        } catch {
+          /* ignore */
+        }
+      };
+    } catch {
+      return () => {};
     }
   },
   // Fires when a widget opens the already-running app (works even if visibilitychange never fires).

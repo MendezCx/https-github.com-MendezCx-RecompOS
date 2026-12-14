@@ -3,7 +3,7 @@ package com.recompos.tracker.widget.core;
 import java.util.Calendar;
 import java.util.TimeZone;
 
-/** Local-calendar-day keys ("yyyy-MM-dd"), matching src/logic/dates.js todayStr(). Uses Calendar (not java.time) because minSdk is 22. */
+/** Local-calendar-day keys ("yyyy-MM-dd"), matching src/logic/dates.js todayStr(). Uses Calendar rather than the newer date-time package because minSdk is 22. */
 public final class DateKey {
     private DateKey() {}
 
@@ -26,6 +26,24 @@ public final class DateKey {
         int month = Integer.parseInt(s.substring(5, 7));
         int day = Integer.parseInt(s.substring(8, 10));
         return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    }
+
+    /** Whole days from a to b (b - a) between two valid date keys. Pure calendar maths: immune to DST and time zones. */
+    public static int daysBetween(String a, String b) {
+        return epochDay(b) - epochDay(a);
+    }
+
+    // days since 1970-01-01 (Howard Hinnant's days_from_civil)
+    private static int epochDay(String key) {
+        int y = Integer.parseInt(key.substring(0, 4));
+        int m = Integer.parseInt(key.substring(5, 7));
+        int d = Integer.parseInt(key.substring(8, 10));
+        y -= m <= 2 ? 1 : 0;
+        int era = (y >= 0 ? y : y - 399) / 400;
+        int yoe = y - era * 400;
+        int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
     }
 
     /** "MM/DD", same as shortDate() in the app. Assumes a valid key. */

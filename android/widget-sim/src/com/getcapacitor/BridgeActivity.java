@@ -1,0 +1,1 @@
+package com.getcapacitor; public class BridgeActivity extends androidx.appcompat.app.AppCompatActivity { protected void onCreate(android.os.Bundle b){} public void registerPlugin(Class<? extends Plugin> p){} }

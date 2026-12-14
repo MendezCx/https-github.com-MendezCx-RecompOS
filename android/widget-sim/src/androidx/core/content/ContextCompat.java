@@ -1,0 +1,1 @@
+package androidx.core.content; public class ContextCompat { public static boolean granted = true; public static int getColor(android.content.Context c,int id){return id;} public static int checkSelfPermission(android.content.Context c,String p){ return granted ? 0 : -1; } }

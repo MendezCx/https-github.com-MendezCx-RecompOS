@@ -1,5 +1,6 @@
 import { addDays, mean, range, sum } from './dates';
 import { weightSeries, trendSeries } from './trend';
+import { averageSteps } from './steps';
 
 const proteinOf = (d) => sum(d.meals, (m) => m.protein);
 const calOf = (d) => sum(d.meals, (m) => m.calories);
@@ -45,5 +46,7 @@ export function weeklyReport(days, today, settings) {
   if (!working.length) working.push('Keep logging. A few more days of data will show what is working.');
   if (!focus.length) focus.push('No flags this week. Hold your current plan.');
 
-  return { avgProtein, avgCalories, volCur, volPrev, volumeChangePct, sessions, planned, trendDelta, avgSleep, loggedDays: loggedCur.length, working, focus };
+  const avgSteps = averageSteps(days, today, 7);
+
+  return { avgProtein, avgCalories, avgSteps, volCur, volPrev, volumeChangePct, sessions, planned, trendDelta, avgSleep, loggedDays: loggedCur.length, working, focus };
 }
