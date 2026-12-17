@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Segmented } from '../components/ui';
 import { CheckIn, WeightTrend, WeeklyReport, ScoreCard, AdaptiveCard, RecoveryCard, ProteinCalendar, PhotosCard } from '../components/ProgressParts';
 import { RecompReviewCard } from '../components/ReviewParts';
+import { CorrelationsCard } from '../components/ReviewParts';
 import { MeasurementsCard } from '../components/BodyParts';
 import { LiftProgressCard, MuscleCard } from '../components/TrainingParts';
 
@@ -21,6 +22,7 @@ export default function Progress() {
       {section === 'review' && (
         <>
           <RecompReviewCard />
+          <CorrelationsCard />
           <WeeklyReport />
           <ScoreCard />
           <AdaptiveCard />

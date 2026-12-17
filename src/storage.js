@@ -74,7 +74,9 @@ export const DEFAULT_SETTINGS = {
   // Foods you chose for the quick-add buttons on the Macro gap card (saved-food ids). Empty = automatic suggestions.
   quickAddIds: [],
   // Foods you chose for the Frequent tab on the log screen (saved-food ids). Empty = your most-used foods.
-  frequentIds: []
+  frequentIds: [],
+  // Rest timer: 'app' (the timer inside the app only, the default) or 'notify' (also a notification when rest ends).
+  restAlerts: 'app'
 };
 
 export const emptyDay = () => ({
@@ -140,6 +142,7 @@ const normalizeSettings = (s) => ({
   fatGoal: Number.isFinite(Number(s?.fatGoal)) && Number(s.fatGoal) > 0 && Number(s.fatGoal) <= 1000 ? Math.round(Number(s.fatGoal)) : 0,
   quickAddIds: Array.isArray(s?.quickAddIds) ? [...new Set(s.quickAddIds.filter((x) => typeof x === 'string'))].slice(0, 6) : [],
   frequentIds: Array.isArray(s?.frequentIds) ? [...new Set(s.frequentIds.filter((x) => typeof x === 'string'))].slice(0, 8) : [],
+  restAlerts: s?.restAlerts === 'notify' ? 'notify' : 'app',
   pinnedExercises: Array.isArray(s?.pinnedExercises) ? [...new Set(s.pinnedExercises.filter((n) => typeof n === 'string' && n.length <= 80))].slice(0, 12) : []
 });
 

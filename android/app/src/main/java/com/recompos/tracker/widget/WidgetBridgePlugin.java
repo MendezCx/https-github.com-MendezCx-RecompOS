@@ -243,6 +243,37 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // ------------------------------------------------------------------ rest timer notification
+
+    /** Schedules one alarm for the rest end time. Resolves {scheduled}. Never throws to the app. */
+    @PluginMethod
+    public void scheduleRest(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context app = getContext().getApplicationContext();
+            Double endsAt = call.getDouble("endsAt");
+            boolean ok = endsAt != null && RestAlert.schedule(app, endsAt.longValue());
+            ret.put("scheduled", ok);
+        } catch (RuntimeException e) {
+            DiagLog.error(getContext().getApplicationContext(), "scheduleRest", e);
+            ret.put("scheduled", false);
+            ret.put("error", String.valueOf(e));
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void cancelRest(PluginCall call) {
+        try {
+            RestAlert.cancel(getContext().getApplicationContext());
+        } catch (RuntimeException e) {
+            DiagLog.error(getContext().getApplicationContext(), "cancelRest", e);
+        }
+        JSObject ret = new JSObject();
+        ret.put("cancelled", true);
+        call.resolve(ret);
+    }
+
     // ------------------------------------------------------------------ protein check-ins
 
     @PluginMethod

@@ -1,11 +1,15 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { Flame, Target, TrendingUp, Settings as SettingsIcon } from 'lucide-react';
-import { Card, NumField, Empty, Btn } from '../components/ui';
+import { Card, NumField, Empty, Btn, inputCls } from '../components/ui';
 import { getWidgetStatus, subscribeWidgetStatus } from '../widgetStatus';
 import { bridge } from '../widgetBridge';
 import { backupStatus } from '../logic/backup';
 import { lifetimeStats } from '../logic/lifetime';
 import { macroTotals, macroGap } from '../logic/macros';
+import { deloadAdvice } from '../logic/deload';
+import { weeklySummary } from '../logic/weeklySummary';
+import { explainWeeklySummary, getKey } from '../gemini';
+import { recommendations } from '../logic/recommendations';
 import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
@@ -86,6 +90,39 @@ export default function Dashboard() {
         </div>
       </Card>
 
+      {(() => {
+        const d = deloadAdvice(store.days, today);
+        if (d.level === 'none') return null;
+        const tone = d.level === 'recommended' ? 'border-amber-500/40 bg-amber-500/10 text-amber-100' : d.level === 'consider' ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200';
+        return (
+          <div className={`rounded-2xl border p-3.5 space-y-1 ${tone}`} aria-label="Deload check">
+            <div className="text-sm font-semibold">Deload check: {d.level === 'ok' ? 'no deload needed' : d.level}</div>
+            <p className="text-xs leading-relaxed opacity-90">{d.text}</p>
+            {d.reasons.length > 0 && <ul className="list-disc pl-4 text-[11px] opacity-80">{d.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+            <p className="text-[10px] opacity-60">Advice only. Your targets and logged sets are not changed.</p>
+          </div>
+        );
+      })()}
+      {(() => {
+        const recs = recommendations({ days: store.days, today, settings, todayDay: day });
+        if (!recs.length) return null;
+        return (
+          <Card title="Suggestions" right={<span className="text-[10px] text-zinc-500">advice only</span>}>
+            <ul className="space-y-2">
+              {recs.map((r) => (
+                <li key={r.key} className="text-xs">
+                  <div className="font-semibold text-zinc-100">{r.title}</div>
+                  <div className="text-[11px] text-zinc-400">{r.reason}</div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        );
+      })()}
+      <Card title={`Week in review (${weeklySummary(store.days, today).from} to ${today})`}>
+        <ul className="space-y-1 text-xs text-zinc-300">{weeklySummary(store.days, today).lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        <WeekExplain lines={weeklySummary(store.days, today).lines} />
+      </Card>
       <MacroRow title="Carbs" total={macroTotals(day.meals).carbs} goal={settings.carbGoal} />
       <MacroRow title="Fats" total={macroTotals(day.meals).fats} goal={settings.fatGoal} />
 
@@ -298,6 +335,13 @@ export default function Dashboard() {
                 Count steps with the phone's step sensor
               </label>
               {settings.trackSteps && <NumField label="Daily step goal" value={settings.stepGoal} onChange={(v) => setSetting('stepGoal', v)} />}
+              <label className="block text-[11px] text-zinc-400">
+                Rest timer alerts
+                <select aria-label="Rest timer alerts" value={settings.restAlerts} onChange={(e) => setSetting('restAlerts', e.target.value)} className={`${inputCls} mt-1`}>
+                  <option value="app">In the app only</option>
+                  <option value="notify">Also a notification when rest ends</option>
+                </select>
+              </label>
               <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input
                   type="checkbox"
@@ -378,6 +422,24 @@ function MacroRow({ title, total, goal }) {
       <span className="text-sm font-bold text-white">
         {total}g{gap && <span className="ml-2 text-[11px] font-normal text-zinc-400">{gap.over > 0 ? `${gap.over}g over ${gap.goal}g` : `${gap.remaining}g left of ${gap.goal}g`}</span>}
       </span>
+    </div>
+  );
+}
+
+// Optional Gemini wording for the week. Off unless you press the button; only the summary lines are sent.
+function WeekExplain({ lines }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!getKey()) return <p className="text-[10px] text-zinc-600">Add a Gemini key to get a plain-language version of this week.</p>;
+  return (
+    <div className="space-y-1.5">
+      <button type="button" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { setText(await explainWeeklySummary(lines)); } catch (e) { setErr(e.message || 'Could not reach Gemini.'); } finally { setBusy(false); } }} className="text-[11px] text-emerald-300 hover:text-emerald-200">
+        {busy ? 'Writing...' : 'Explain this week with Gemini'}
+      </button>
+      {text && <p className="text-xs leading-relaxed text-zinc-300">{text}</p>}
+      {err && <p className="text-[11px] text-rose-300">{err}</p>}
+      <p className="text-[10px] text-zinc-600">Sends only the summary lines above, not your logs.</p>
     </div>
   );
 }

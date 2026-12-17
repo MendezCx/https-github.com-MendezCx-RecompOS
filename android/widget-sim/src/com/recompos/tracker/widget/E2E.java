@@ -98,6 +98,8 @@ public class E2E {
             case "requestStepPermission": plugin.requestStepPermission(c); break;
             case "stepsStatus": plugin.stepsStatus(c); break;
             case "sendTestReminder": plugin.sendTestReminder(c); break;
+            case "scheduleRest": plugin.scheduleRest(c); break;
+            case "cancelRest": plugin.cancelRest(c); break;
             case "notificationStatus": plugin.notificationStatus(c); break;
             case "requestNotificationPermission": plugin.requestNotificationPermission(c); break;
             default: throw new IllegalArgumentException(method);
@@ -696,6 +698,28 @@ public class E2E {
         ctx.alarm.types.clear();
         new WidgetRefreshReceiver().onReceive(ctx, new Intent(ctx, WidgetRefreshReceiver.class).setAction("android.intent.action.TIMEZONE_CHANGED"));
         check("time zone change: re-armed for the new local hours", ctx.alarm.at("REMINDER") > 0);
+
+
+        System.out.println("W. rest timer notification: one alarm at the rest end, moved, cancelled, posts once");
+        NotificationManagerCompat.showing.clear();
+        NotificationManagerCompat.enabled = true;
+        long restEnd = System.currentTimeMillis() + 90_000L;
+        eq("rest: scheduled", "true", call("scheduleRest", "{\"endsAt\":" + restEnd + "}").optString("scheduled", ""));
+        eq("rest: alarm set for the rest end", Long.valueOf(restEnd), Long.valueOf(ctx.alarm.at("REST_DONE")));
+        eq("rest: a wake-up alarm so it is on time", Integer.valueOf(android.app.AlarmManager.RTC_WAKEUP), Integer.valueOf(ctx.alarm.typeOf("REST_DONE")));
+        long moved = restEnd + 15_000L;
+        call("scheduleRest", "{\"endsAt\":" + moved + "}");
+        eq("rest: adding 15s moves the same alarm", Long.valueOf(moved), Long.valueOf(ctx.alarm.at("REST_DONE")));
+        new RestAlertReceiver().onReceive(ctx, new Intent(ctx, RestAlertReceiver.class).setAction(RestAlert.ACTION_REST_DONE));
+        eq("rest: the notification is posted", "Rest over", NotificationManagerCompat.showing.get(RestAlert.NOTIF_ID) == null ? "" : NotificationManagerCompat.showing.get(RestAlert.NOTIF_ID).title);
+        check("rest: it opens the Workout tab", NotificationManagerCompat.showing.get(RestAlert.NOTIF_ID).contentIntent.intent.getStringExtra(WidgetIntents.EXTRA_TARGET).equals("workout"));
+        call("cancelRest", "{}");
+        eq("rest: stopping cancels the alarm", Long.valueOf(-1), Long.valueOf(ctx.alarm.at("REST_DONE")));
+        eq("rest: a time already passed schedules nothing", "false", call("scheduleRest", "{\"endsAt\":" + (System.currentTimeMillis() - 1000) + "}").optString("scheduled", "true"));
+        NotificationManagerCompat.enabled = false;
+        eq("rest: blocked notifications schedule nothing", "false", call("scheduleRest", "{\"endsAt\":" + (System.currentTimeMillis() + 60000) + "}").optString("scheduled", "true"));
+        NotificationManagerCompat.enabled = true;
+        check("rest: no alarm left after cancel", ctx.alarm.at("REST_DONE") == -1);
 
         System.out.println("N. removing every widget cancels the alarm");
         mgr.registry.clear();

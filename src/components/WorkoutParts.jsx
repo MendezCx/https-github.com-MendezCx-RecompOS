@@ -8,6 +8,7 @@ import { lastSession, suggestNext, bestScoreByDate } from '../logic/progression'
 import { platesPerSide } from '../logic/plates';
 import { buildPicker, togglePin } from '../logic/exercisePicker';
 import { bestSet } from '../logic/pr';
+import { readinessFor } from '../logic/readiness';
 import { shortDate } from '../logic/dates';
 
 export const lastSummary = (last) => last.sets.map((s) => `${s.weight}×${s.reps}`).join(' · ');
@@ -17,7 +18,8 @@ export function ExerciseCard({ spec, onEditSet }) {
   const { day, days, viewDate, settings, logSet } = useApp();
   const logged = day.sets.filter((s) => s.exercise === spec.exercise);
   const last = useMemo(() => lastSession(days, spec.exercise, viewDate), [days, spec.exercise, viewDate]);
-  const sug = useMemo(() => suggestNext(last, spec, settings.increment), [last, spec, settings.increment]);
+  const readiness = useMemo(() => readinessFor({ sleep: day.sleep, soreness: day.soreness, group: spec.group }), [day.sleep, day.soreness, spec.group]);
+  const sug = useMemo(() => suggestNext(last, spec, settings.increment, readiness), [last, spec, settings.increment, readiness]);
   const planned = spec.sets;
   const idx = logged.length;
   const prevSet = last ? last.sets[Math.min(idx, last.sets.length - 1)] : null;
@@ -173,6 +175,8 @@ export function FreeLog({ onEditSet }) {
   const [w, setW] = useState('');
   const [r, setR] = useState('');
   const [note, setNote] = useState('');
+  const [warmup, setWarmup] = useState(false);
+  const [rir, setRir] = useState('');
   const [adding, setAdding] = useState(false);
   const [newEx, setNewEx] = useState({ name: '', group: MUSCLE_GROUPS[0] });
 
@@ -184,7 +188,8 @@ export function FreeLog({ onEditSet }) {
     return { sets: 3, repMin: 8, repMax: 12 };
   }, [templates, ex]);
   const last = useMemo(() => lastSession(days, ex, viewDate), [days, ex, viewDate]);
-  const sug = useMemo(() => suggestNext(last, spec, settings.increment), [last, spec, settings.increment]);
+  const readiness = useMemo(() => readinessFor({ sleep: day.sleep, soreness: day.soreness, group: spec.group }), [day.sleep, day.soreness, spec.group]);
+  const sug = useMemo(() => suggestNext(last, spec, settings.increment, readiness), [last, spec, settings.increment, readiness]);
 
   useEffect(() => {
     setW(sug ? String(sug.weight) : last ? String(last.sets[0].weight) : '');
@@ -206,9 +211,11 @@ export function FreeLog({ onEditSet }) {
         className="grid grid-cols-[1fr_1fr_auto] gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (logSet({ exercise: ex, group: meta?.group, weight: w, reps: r, note })) {
+          if (logSet({ exercise: ex, group: meta?.group, weight: w, reps: r, note, warmup, rir })) {
             setR('');
             setNote('');
+            setWarmup(false);
+            setRir('');
           }
         }}
       >
@@ -217,6 +224,17 @@ export function FreeLog({ onEditSet }) {
         <Btn type="submit" variant="primary">
           <Plus className="h-4 w-4" /> Add Set
         </Btn>
+        <label className="flex items-center gap-2 text-[11px] text-zinc-300">
+          <input type="checkbox" aria-label="Warm-up set" checked={warmup} onChange={(e) => setWarmup(e.target.checked)} className="accent-emerald-500" />
+          Warm-up (not counted for PRs or suggestions)
+        </label>
+        <select aria-label="Reps in reserve" value={rir} onChange={(e) => setRir(e.target.value)} className={inputCls}>
+          <option value="">RIR (optional)</option>
+          <option value="0">0 (failure)</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3+</option>
+        </select>
         <input aria-label="New set note" maxLength={80} placeholder="Note (optional): failed 135, rest-pause..." value={note} onChange={(e) => setNote(e.target.value)} className={`${inputCls} col-span-3`} />
       </form>
       <button type="button" className="text-[11px] text-zinc-400 underline underline-offset-2" onClick={() => setAdding(!adding)}>

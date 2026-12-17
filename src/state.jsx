@@ -488,7 +488,7 @@ export function AppProvider({ children }) {
   const deleteFood = (id) => setStore((s) => ({ ...s, foods: s.foods.filter((f) => f.id !== id) }));
 
   // ---- sets ----
-  const logSet = ({ exercise, group, weight, reps, date, note }) => {
+  const logSet = ({ exercise, group, weight, reps, date, note, warmup = false, rir }) => {
     const w = Number(weight) || 0;
     const r = Number(reps) || 0;
     if (r <= 0 || !exercise) return false;
@@ -503,7 +503,9 @@ export function AppProvider({ children }) {
         weight: w,
         reps: r,
         volume: w * r,
-        isPr: isNewPr(s.days, exercise, w, r, meta.pr),
+        isPr: isNewPr(s.days, exercise, w, r, meta.pr, null, warmup),
+        ...(warmup ? { warmup: true } : {}),
+        ...(rir !== undefined && rir !== null && rir !== '' ? { rir: Math.max(0, Math.min(3, Math.round(Number(rir)) || 0)) } : {}),
         ...(cleanNote(note) ? { note: cleanNote(note) } : {})
       };
       return { ...s, days: { ...s.days, [target]: { ...cur, sets: [...cur.sets, set] } } };
@@ -573,11 +575,27 @@ export function AppProvider({ children }) {
   };
 
   // ---- rest timer ----
+  // With "notify" on, one native alarm is set for the rest end time. It is moved when you add time and cancelled when you stop.
+  // In the app only (the default) nothing is scheduled. Failures never stop the in-app timer.
+  const notifyRest = (endsAt) => {
+    if (storeRef.current.settings.restAlerts !== 'notify') return;
+    bridge.scheduleRest(endsAt).catch(() => {});
+  };
   function startRest(sec) {
-    setRest({ endsAt: Date.now() + sec * 1000, total: sec });
+    const endsAt = Date.now() + sec * 1000;
+    setRest({ endsAt, total: sec });
+    notifyRest(endsAt);
   }
-  const stopRest = () => setRest(null);
-  const addRest = (sec) => setRest((r) => (r ? { ...r, endsAt: r.endsAt + sec * 1000, total: r.total + sec } : r));
+  const stopRest = () => {
+    setRest(null);
+    bridge.cancelRest().catch(() => {});
+  };
+  const addRest = (sec) => {
+    if (!rest) return;
+    const endsAt = rest.endsAt + sec * 1000;
+    setRest({ ...rest, endsAt, total: rest.total + sec });
+    notifyRest(endsAt);
+  };
 
   const value = {
     store, setStore, days, settings, foods, templates, photos,

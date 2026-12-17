@@ -33,6 +33,8 @@ vi.mock('../src/widgetBridge', () => ({
       return () => h.listeners.delete(cb);
     },
     notificationStatus: async () => ({ permitted: true }),
+    scheduleRest: async (o) => { (h.restCalls = h.restCalls || []).push(['schedule', o.endsAt]); return { scheduled: true }; },
+    cancelRest: async () => { (h.restCalls = h.restCalls || []).push(['cancel']); return { cancelled: true }; },
     requestNotificationPermission: async () => {
       h.notifCalls += 1;
       return { ...h.notifPerm };
@@ -1131,5 +1133,28 @@ describe('protein check-in settings', () => {
     await waitFor(() => expect(last()?.hidden).toBe(true));
     expect(last().reminders.enabled).toBe(true);
     expect(JSON.stringify(last())).not.toMatch(/protein"|staples|lastMeal/);
+  });
+});
+
+describe('rest timer alerts', () => {
+  it('the default is the in-app timer only: nothing is scheduled by default', () => {
+    render(<App />);
+    expect(storeNow().settings.restAlerts).toBe('app');
+    expect((h.restCalls || []).length).toBe(0);
+  });
+  it('with notify on, logging a set that starts rest schedules one alarm for its end', () => {
+    seed({}, { restAlerts: 'notify', restEnabled: true, restSeconds: 90 });
+    render(<App />);
+    go('Workout');
+    fireEvent.change(screen.getByPlaceholderText('Weight (lbs)'), { target: { value: '100' } });
+    fireEvent.change(screen.getByPlaceholderText('Reps'), { target: { value: '8' } });
+    fireEvent.click(screen.getByText('Add Set'));
+    expect((h.restCalls || []).some((c) => c[0] === 'schedule')).toBe(true);
+  });
+  it('the setting can be changed and is saved', () => {
+    render(<App />);
+    fireEvent.click(screen.getByText('Edit'));
+    fireEvent.change(screen.getByLabelText('Rest timer alerts'), { target: { value: 'notify' } });
+    expect(storeNow().settings.restAlerts).toBe('notify');
   });
 });

@@ -166,3 +166,17 @@ export async function lookupBarcode(code) {
 }
 
 export { foodKey };
+
+// Optional: rephrase the local weekly summary in plain language. Only the summary lines are sent, never the raw logs.
+export async function explainWeeklySummary(lines) {
+  const safe = (Array.isArray(lines) ? lines : []).map((l) => String(l).replace(/[\r\n"]+/g, ' ').slice(0, 200)).slice(0, 12);
+  const text = await generate([
+    {
+      text:
+        'Rewrite these weekly fitness summary lines as a short, friendly paragraph (no more than 4 sentences). ' +
+        'Use only the numbers given. Do not give medical advice and do not invent numbers.\n' +
+        safe.map((l) => `- ${l}`).join('\n')
+    }
+  ]);
+  return String(text || '').trim().slice(0, 1200);
+}

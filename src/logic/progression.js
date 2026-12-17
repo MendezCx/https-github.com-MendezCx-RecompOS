@@ -14,14 +14,27 @@ export function lastSession(days, exercise, beforeDate) {
 }
 
 // Double progression: stay at a weight until every set reaches the top of the rep range, then add load.
-export function suggestNext(last, spec, increment = 5) {
-  if (!last || !last.sets.length) return null;
+// Warm-ups never drive a suggestion, a PR or a best set.
+export const workingSets = (sets) => (sets || []).filter((s) => !s.warmup);
+
+export function suggestNext(last, spec, increment = 5, readiness = null) {
+  if (!last) return null;
+  const working = workingSets(last.sets);
+  if (!working.length) return null;
   const { repMin = 8, repMax = 12, sets: plannedSets = 3 } = spec || {};
-  const topWeight = Math.max(...last.sets.map((s) => s.weight));
-  const atTop = last.sets.filter((s) => s.weight === topWeight);
-  const needed = Math.min(plannedSets, last.sets.length);
+  const topWeight = Math.max(...working.map((s) => s.weight));
+  const atTop = working.filter((s) => s.weight === topWeight);
+  const needed = Math.min(plannedSets, working.length);
   const allHitMax = atTop.length >= needed && atTop.every((s) => s.reps >= repMax);
   const range = `${repMin}–${repMax}`;
+  // Readiness: a hold stops the jump; the top set's RIR (reps in reserve) says how close to failure you were.
+  const grinder = atTop.some((s) => s.rir !== undefined && s.rir !== null && s.rir <= 0);
+  if (readiness && readiness.level === 'hold' && allHitMax) {
+    return { weight: topWeight, reps: repMin, range, progress: false, hold: true, reason: `Hold ${topWeight} lb today (${readiness.reasons.join(', ')}). Repeat it and aim for ${repMax} reps.` };
+  }
+  if (allHitMax && grinder) {
+    return { weight: topWeight, reps: repMin, range, progress: false, hold: true, reason: `You reached failure on your top set (0 reps in reserve). Stay at ${topWeight} lb and build reps first.` };
+  }
 
   if (allHitMax) {
     if (topWeight === 0) {

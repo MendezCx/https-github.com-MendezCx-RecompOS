@@ -124,6 +124,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <receiver android:name="com.recompos.tracker.widget.RestAlertReceiver" android:exported="false" />
     </application>
 
     <!-- Permissions -->

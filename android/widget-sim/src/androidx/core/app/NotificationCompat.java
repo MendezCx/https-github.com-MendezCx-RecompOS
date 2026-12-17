@@ -1,6 +1,6 @@
 package androidx.core.app;
 import android.app.Notification; import android.app.PendingIntent; import android.content.Context;
-public class NotificationCompat { public static final int PRIORITY_DEFAULT = 0; public static final String CATEGORY_REMINDER = "reminder";
+public class NotificationCompat { public static final int PRIORITY_DEFAULT = 0, PRIORITY_HIGH = 1; public static final String CATEGORY_REMINDER = "reminder", CATEGORY_ALARM = "alarm";
   public static class BigTextStyle { String t; public BigTextStyle bigText(CharSequence c){ t = String.valueOf(c); return this; } }
   public static class Builder { final Notification n = new Notification();
     public Builder(Context c, String channelId){ n.channel = channelId; }

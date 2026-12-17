@@ -3,6 +3,7 @@ import { Card } from './ui';
 import { useApp } from '../state';
 import { allExercises } from '../data/exercises';
 import { recompReview } from '../logic/recompReview';
+import { correlations } from '../logic/correlations';
 
 const TONE = {
   good: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100',
@@ -57,6 +58,23 @@ export function RecompReviewCard() {
         </div>
       )}
       <p className="text-[10px] text-zinc-600">It describes what your numbers show. It never changes your targets, and a few weeks of steady logging make it far more reliable.</p>
+    </Card>
+  );
+}
+
+export function CorrelationsCard() {
+  const { days, today } = useApp();
+  const c = useMemo(() => correlations(days, today), [days, today]);
+  return (
+    <Card title="Patterns in your data" right={<span className="text-[10px] text-zinc-500">{c.window.days} days</span>}>
+      {!c.enough && <p className="text-xs text-zinc-400">{c.note}</p>}
+      {c.enough && c.insights.length === 0 && <p className="text-xs text-zinc-400">Not enough contrast yet to show a pattern. Keep logging.</p>}
+      <ul className="space-y-2">
+        {c.insights.map((x) => (
+          <li key={x.key} className="text-xs leading-relaxed text-zinc-300">{x.text}</li>
+        ))}
+      </ul>
+      <p className="text-[10px] text-zinc-600">These show what happened together. They do not prove cause.</p>
     </Card>
   );
 }

@@ -20,6 +20,7 @@ export function weeklyMuscle(days, startDate, exercises = []) {
   Object.keys(days).forEach((date) => {
     if (date < startDate || date > end) return;
     days[date].sets.forEach((s) => {
+      if (s.warmup) return; // warm-ups are not hard sets
       const ex = byName[s.exercise] || { name: s.exercise, group: s.group || 'General' };
       const group = s.group || ex.group || 'General';
       bump(group, 1, 0);

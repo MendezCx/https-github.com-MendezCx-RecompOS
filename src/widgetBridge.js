@@ -43,6 +43,23 @@ export const bridge = {
       return { error: String((e && e.message) || e) };
     }
   },
+  // ---- rest timer notification (never throws; the in-app timer is unaffected) ----
+  async scheduleRest(endsAt) {
+    if (!isAvailable()) return { scheduled: false, unavailable: true };
+    try {
+      return await WidgetBridge.scheduleRest({ endsAt: Number(endsAt) });
+    } catch (e) {
+      return { scheduled: false, error: String((e && e.message) || e) };
+    }
+  },
+  async cancelRest() {
+    if (!isAvailable()) return { cancelled: false, unavailable: true };
+    try {
+      return await WidgetBridge.cancelRest();
+    } catch (e) {
+      return { cancelled: false, error: String((e && e.message) || e) };
+    }
+  },
   // ---- protein check-in notifications (never throw) ----
   async notificationStatus() {
     if (!isAvailable()) return { permitted: false, unavailable: true };
