@@ -254,9 +254,14 @@ describe('your exercises are available to log', () => {
   it('the free-log list includes the lifts from your sheet', () => {
     render(<App />);
     go('Workout');
-    [['Deadlift', 'Back'], ['Barbell Squat', 'Legs'], ['Leg Press', 'Legs'], ['Hammer Curl', 'Arms / Grip'], ['Farmer Carry', 'Arms / Grip'], ['Assisted Dips', 'Chest']].forEach(([n, g]) =>
-      expect(screen.getByRole('option', { name: `${n} (${g})` })).toBeTruthy()
-    );
+    [['Deadlift', 'Back'], ['Barbell Squat', 'Legs'], ['Leg Press', 'Legs'], ['Hammer Curl', 'Arms / Grip'], ['Farmer Carry', 'Arms / Grip'], ['Assisted Dips', 'Chest']].forEach(([n, g]) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Exercise' }));
+      fireEvent.change(screen.getByLabelText('Search exercises'), { target: { value: n } });
+      expect(screen.getByRole("button", { name: `${n} (${g})` })).toBeTruthy();
+      cleanup();
+      render(<App />);
+      go('Workout');
+    });
   });
 });
 

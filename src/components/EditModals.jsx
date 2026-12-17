@@ -1,3 +1,4 @@
+import { cleanGroup } from '../logic/mealGroups';
 import React, { useState } from 'react';
 import { Modal, Btn, inputCls, NumField } from './ui';
 import { useApp } from '../state';
@@ -5,10 +6,11 @@ import { allExercises } from '../data/exercises';
 
 export function EditMealModal({ meal, onClose }) {
   const { updateMeal, deleteMeal } = useApp();
-  const [f, setF] = useState({ name: meal.name, protein: meal.protein, calories: meal.calories });
+  const [f, setF] = useState({ name: meal.name, protein: meal.protein, calories: meal.calories, group: meal.group || '' });
   return (
     <Modal title="Edit meal" onClose={onClose}>
       <input aria-label="Meal name" className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <input aria-label="Plate (optional)" placeholder="Plate, e.g. Carne asada plate (leave blank for none)" maxLength={40} className={inputCls} value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })} />
       <div className="grid grid-cols-2 gap-2">
         <NumField label="Protein (g)" value={f.protein} onChange={(v) => setF({ ...f, protein: v })} />
         <NumField label="Calories" value={f.calories} onChange={(v) => setF({ ...f, calories: v })} />
@@ -18,7 +20,7 @@ export function EditMealModal({ meal, onClose }) {
           variant="primary"
           className="flex-1"
           onClick={() => {
-            updateMeal(meal.id, { name: f.name.trim() || meal.name, protein: f.protein, calories: f.calories });
+            updateMeal(meal.id, { name: f.name.trim() || meal.name, protein: f.protein, calories: f.calories, group: cleanGroup(f.group) });
             onClose();
           }}
         >

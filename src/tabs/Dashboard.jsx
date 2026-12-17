@@ -5,6 +5,7 @@ import { getWidgetStatus, subscribeWidgetStatus } from '../widgetStatus';
 import { bridge } from '../widgetBridge';
 import { backupStatus } from '../logic/backup';
 import { lifetimeStats } from '../logic/lifetime';
+import { macroTotals, macroGap } from '../logic/macros';
 import WidgetDiagnostics from '../components/WidgetDiagnostics';
 import { useApp } from '../state';
 import { dayStats } from '../derived';
@@ -84,6 +85,9 @@ export default function Dashboard() {
           ))}
         </div>
       </Card>
+
+      <MacroRow title="Carbs" total={macroTotals(day.meals).carbs} goal={settings.carbGoal} />
+      <MacroRow title="Fats" total={macroTotals(day.meals).fats} goal={settings.fatGoal} />
 
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2">
@@ -254,6 +258,10 @@ export default function Dashboard() {
             <div className="grid grid-cols-3 gap-2">
               <NumField label="Goal (lb)" value={settings.goalWeight} step="0.5" onChange={(v) => setSetting('goalWeight', v)} />
               <NumField label="Protein floor" value={settings.proteinFloor} onChange={(v) => setSetting('proteinFloor', v)} />
+              <div className="grid grid-cols-2 gap-2">
+                <NumField label="Carb goal (g, 0 = none)" value={settings.carbGoal} onChange={(v) => setSetting('carbGoal', Math.max(0, Math.round(Number(v) || 0)))} />
+                <NumField label="Fat goal (g, 0 = none)" value={settings.fatGoal} onChange={(v) => setSetting('fatGoal', Math.max(0, Math.round(Number(v) || 0)))} />
+              </div>
               <NumField label="Protein max" value={settings.proteinMax} onChange={(v) => setSetting('proteinMax', v)} />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -358,5 +366,18 @@ export default function Dashboard() {
       </Card>
       <WidgetDiagnostics />
     </>
+  );
+}
+
+// A macro shown on the Dashboard. With no goal it shows the total only; with a goal it shows what remains.
+function MacroRow({ title, total, goal }) {
+  const gap = macroGap(total, goal);
+  return (
+    <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 flex items-center justify-between">
+      <span className="text-xs text-zinc-400">{title}</span>
+      <span className="text-sm font-bold text-white">
+        {total}g{gap && <span className="ml-2 text-[11px] font-normal text-zinc-400">{gap.over > 0 ? `${gap.over}g over ${gap.goal}g` : `${gap.remaining}g left of ${gap.goal}g`}</span>}
+      </span>
+    </div>
   );
 }

@@ -6,6 +6,8 @@ import { useApp } from '../state';
 import { allExercises, MUSCLE_GROUPS } from '../data/exercises';
 import { lastSession, suggestNext, bestScoreByDate } from '../logic/progression';
 import { platesPerSide } from '../logic/plates';
+import { buildPicker, togglePin } from '../logic/exercisePicker';
+import { bestSet } from '../logic/pr';
 import { shortDate } from '../logic/dates';
 
 export const lastSummary = (last) => last.sets.map((s) => `${s.weight}×${s.reps}`).join(' · ');
@@ -46,6 +48,10 @@ export function ExerciseCard({ spec, onEditSet }) {
           <div className="text-[11px] text-zinc-500">
             {spec.group} • target {spec.sets}×{spec.repMin}–{spec.repMax}
           </div>
+          {(() => {
+            const b = bestSet(days, spec.exercise);
+            return b ? <div className="text-[11px] text-amber-300/90">🏆 Best: {b.weight} × {b.reps} <span className="text-zinc-600">({shortDate(b.date)})</span></div> : null;
+          })()}
         </div>
         <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${logged.length >= planned ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>
           {logged.length}/{planned} sets
@@ -101,6 +107,65 @@ export function ExerciseCard({ spec, onEditSet }) {
 }
 
 // ---------- Free log (any exercise) ----------
+// The exercise picker for the quick log: search, pinned, most used, and muscle groups that collapse.
+export function ExercisePicker({ exercises, days, today, pinned, value, onChange, onTogglePin }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState({});
+  const picker = useMemo(() => buildPicker({ exercises, days, today, pinned, query }), [exercises, days, today, pinned, query]);
+  const row = (e) => (
+    <div key={e.name} className="flex items-center gap-2">
+      <button type="button" onClick={() => { onChange(e.name); setOpen(false); setQuery(''); }} className={`flex-1 rounded-lg px-2.5 py-2 text-left text-xs ${e.name === value ? 'bg-emerald-500/15 text-emerald-200' : 'text-zinc-200 hover:bg-zinc-800'}`}>
+        {e.name} <span className="text-zinc-500">({e.group})</span>
+      </button>
+      <button type="button" aria-label={`${pinned.includes(e.name) ? 'Unpin' : 'Pin'} ${e.name}`} onClick={() => onTogglePin(e.name)} className={`px-1.5 text-sm ${pinned.includes(e.name) ? 'text-amber-300' : 'text-zinc-600 hover:text-zinc-400'}`}>
+        {pinned.includes(e.name) ? '★' : '☆'}
+      </button>
+    </div>
+  );
+  return (
+    <div className="space-y-1.5">
+      <button type="button" aria-label="Exercise" aria-expanded={open} onClick={() => setOpen(!open)} className={`${inputCls} flex items-center justify-between text-left`}>
+        <span>{value}</span>
+        <span className="text-zinc-500">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950 p-2">
+          <input aria-label="Search exercises" placeholder="Search, e.g. row or leg" value={query} onChange={(e) => setQuery(e.target.value)} className={inputCls} />
+          {picker.results && (picker.results.length ? <div className="space-y-0.5">{picker.results.map(row)}</div> : <p className="px-1 text-[11px] text-zinc-500">No exercise matches &ldquo;{query}&rdquo;. Add it below as a new exercise.</p>)}
+          {!picker.results && (
+            <>
+              {picker.pinned.length > 0 && <Section title="Pinned">{picker.pinned.map(row)}</Section>}
+              {picker.mostUsed.length > 0 && <Section title="Most used (60 days)">{picker.mostUsed.map(row)}</Section>}
+              {picker.groups.map((g) => {
+                const isOpen = !!openGroups[g.group];
+                return (
+                  <div key={g.group} className="space-y-0.5">
+                    <button type="button" aria-expanded={isOpen} onClick={() => setOpenGroups({ ...openGroups, [g.group]: !isOpen })} className="flex w-full items-center justify-between px-1 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <span>{g.group}</span>
+                      <span className="text-zinc-600">{g.items.length} {isOpen ? '▴' : '▾'}</span>
+                    </button>
+                    {isOpen && <div className="space-y-0.5 pl-1">{g.items.map(row)}</div>}
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <div className="space-y-0.5">
+      <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{title}</div>
+      {children}
+    </div>
+  );
+}
+
 export function FreeLog({ onEditSet }) {
   const { day, days, viewDate, settings, templates, logSet, setSetting } = useApp();
   const exercises = allExercises(settings);
@@ -130,13 +195,7 @@ export function FreeLog({ onEditSet }) {
   const meta = exercises.find((e) => e.name === ex);
   return (
     <Card title="Quick log (any exercise)" right={<span className="text-xs font-semibold text-emerald-400">{day.sets.length} sets today</span>}>
-      <select aria-label="Exercise" value={ex} onChange={(e) => setEx(e.target.value)} className={inputCls}>
-        {exercises.map((e) => (
-          <option key={e.name} value={e.name}>
-            {e.name} ({e.group})
-          </option>
-        ))}
-      </select>
+      <ExercisePicker exercises={exercises} days={days} today={viewDate} pinned={settings.pinnedExercises || []} value={ex} onChange={setEx} onTogglePin={(name) => setSetting('pinnedExercises', togglePin(settings.pinnedExercises || [], name, new Set(exercises.map((e) => e.name))))} />
       {last && (
         <div className="text-[11px] text-zinc-400">
           Last ({shortDate(last.date)}): <span className="text-zinc-200">{lastSummary(last)}</span>

@@ -11,6 +11,7 @@ import { recordPublish, recordSkip, recordLaunch, recordDrain, recordSteps } fro
 import { mergeSteps } from './logic/steps';
 import { snoozeUntil } from './logic/backup';
 import { applyPlan } from './logic/noteImport';
+import { readView, writeView } from './logic/viewState';
 import { applyWidgetActions, validateAction } from './logic/widgetActions';
 import { buildSnapshot, validateLaunchTarget, validateTemplateId } from './logic/widgetSnapshot';
 
@@ -29,10 +30,14 @@ export function AppProvider({ children }) {
   const [store, setStore] = useState(loadStore);
   const { days, settings, foods, templates, photos } = store;
 
-  const [tab, setTab] = useState('dashboard');
+  const [tab, setTab] = useState(() => readView().tab);
   const [today, setToday] = useState(todayStr);
   const [viewDate, setViewDate] = useState(todayStr);
   const todayRef = useRef(today);
+  // Remember which tab you were on (view only; logs and settings are never touched here).
+  useEffect(() => {
+    writeView({ tab, scrollY: window.scrollY || 0 });
+  }, [tab]);
 
   const [confirm, setConfirm] = useState(null);
   const [undo, setUndo] = useState(null);

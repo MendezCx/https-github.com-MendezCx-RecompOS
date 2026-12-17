@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Utensils, Dumbbell, LineChart as ChartIcon, FileSpreadsheet, RotateCcw, Undo2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppProvider, useApp } from './state';
+import { readView, writeView } from './logic/viewState';
 import { addDays } from './logic/dates';
 import Dashboard from './tabs/Dashboard';
 import Nutrition from './tabs/Nutrition';
@@ -156,9 +157,37 @@ function Shell() {
   );
 }
 
+// Restores how far down the page you were, once, after the first render. Saves it (throttled) as you scroll.
+function ScrollMemory() {
+  const { tab } = useApp();
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!restored.current) {
+      restored.current = true;
+      const y = readView().scrollY;
+      if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+    let t = null;
+    const save = () => {
+      t = null;
+      writeView({ tab, scrollY: window.scrollY || 0 });
+    };
+    const onScroll = () => {
+      if (t === null) t = setTimeout(save, 400);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (t !== null) clearTimeout(t);
+    };
+  }, [tab]);
+  return null;
+}
+
 export default function App() {
   return (
     <AppProvider>
+      <ScrollMemory />
       <Shell />
     </AppProvider>
   );

@@ -95,7 +95,7 @@ describe('nutrition', () => {
     seed({ [T]: mkDay({ meals: [{ id: 'a', name: 'Eggs', protein: 100, calories: 500, time: '8:00' }] }) });
     render(<App />);
     go('Nutrition');
-    expect(screen.getByText('Protein gap')).toBeTruthy();
+    expect(screen.getByText('Macro gap')).toBeTruthy();
     expect(screen.getByText('30g')).toBeTruthy(); // 130 - 100
     const suggestion = screen.getAllByText(/^\+\d+g$/)[0];
     fireEvent.click(suggestion.closest('button'));
@@ -507,7 +507,7 @@ describe('persistence + upgrade', () => {
   it('data survives a remount', () => {
     const { unmount } = render(<App />);
     go('Nutrition');
-    fireEvent.click(screen.getByText('Chicken Burrito Con Todo'));
+    fireEvent.click(screen.getAllByText('Chicken Burrito Con Todo').find((el) => el.tagName !== 'OPTION'));
     unmount();
     render(<App />);
     go('Nutrition');

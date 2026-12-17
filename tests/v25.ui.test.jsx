@@ -132,13 +132,13 @@ describe('Snap a meal: our own dark chooser, a preview, and a note that steers G
     openScan();
     fireEvent.click(screen.getByText('Take photo'));
     await waitFor(() => screen.getByLabelText('What is in this photo'));
-    const chip = screen.getAllByText(/^\+ /)[0];
+    const chip = screen.getAllByText(/^\+ /).filter((e) => !/Add a saved food/.test(e.textContent))[0];
     const name = chip.textContent.replace('+ ', '');
     fireEvent.click(chip);
     expect(screen.getByLabelText('What is in this photo').value).toBe(name);
     fireEvent.click(chip);
     expect(screen.getByLabelText('What is in this photo').value).toBe(name); // not added twice
-    fireEvent.click(screen.getAllByText(/^\+ /)[1]);
+    fireEvent.click(screen.getAllByText(/^\+ /).filter((e) => !/Add a saved food/.test(e.textContent))[1]);
     expect(screen.getByLabelText('What is in this photo').value).toMatch(new RegExp(`^${name.replace(/[()]/g, '\\$&')}, `));
   });
 

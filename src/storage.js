@@ -65,7 +65,16 @@ export const DEFAULT_SETTINGS = {
   // The last day your starting totals already cover. Importing a note for an earlier day lowers the totals by what is imported.
   baseThroughDate: '2026-12-11',
   // Exercise spellings you have matched while importing notes ("Cabel Lateral Raises" -> "Cable Lateral Raises").
-  noteAliases: {}
+  noteAliases: {},
+  // Exercises you pinned to the top of the quick log (names), in the order you pinned them.
+  pinnedExercises: [],
+  // Optional daily goals in grams. 0 = no goal (the macro is shown, with no target).
+  carbGoal: 0,
+  fatGoal: 0,
+  // Foods you chose for the quick-add buttons on the Macro gap card (saved-food ids). Empty = automatic suggestions.
+  quickAddIds: [],
+  // Foods you chose for the Frequent tab on the log screen (saved-food ids). Empty = your most-used foods.
+  frequentIds: []
 };
 
 export const emptyDay = () => ({
@@ -126,7 +135,12 @@ const normalizeSettings = (s) => ({
   baseSessions: countOr(s?.baseSessions, 28),
   baseTwoADay: countOr(s?.baseTwoADay, 11),
   baseThroughDate: dateOr(s?.baseThroughDate, '2026-12-11'),
-  noteAliases: cleanAliases(s?.noteAliases)
+  noteAliases: cleanAliases(s?.noteAliases),
+  carbGoal: Number.isFinite(Number(s?.carbGoal)) && Number(s.carbGoal) > 0 && Number(s.carbGoal) <= 1000 ? Math.round(Number(s.carbGoal)) : 0,
+  fatGoal: Number.isFinite(Number(s?.fatGoal)) && Number(s.fatGoal) > 0 && Number(s.fatGoal) <= 1000 ? Math.round(Number(s.fatGoal)) : 0,
+  quickAddIds: Array.isArray(s?.quickAddIds) ? [...new Set(s.quickAddIds.filter((x) => typeof x === 'string'))].slice(0, 6) : [],
+  frequentIds: Array.isArray(s?.frequentIds) ? [...new Set(s.frequentIds.filter((x) => typeof x === 'string'))].slice(0, 8) : [],
+  pinnedExercises: Array.isArray(s?.pinnedExercises) ? [...new Set(s.pinnedExercises.filter((n) => typeof n === 'string' && n.length <= 80))].slice(0, 12) : []
 });
 
 // Body measurements other than waist (waist keeps its own field). Only known sites, only text values.

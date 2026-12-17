@@ -402,13 +402,16 @@ const PORTIONS = [
 ];
 
 export function FrequentPanel() {
-  const { foods, logMeals } = useApp();
+  const { foods, logMeals, settings, setSetting } = useApp();
   const [q, setQ] = useState('');
   const [portion, setPortion] = useState('1');
+  const chosen = (settings.frequentIds || []).map((id) => foods.find((f) => f.id === id)).filter(Boolean);
+  const setChosen = (ids) => setSetting('frequentIds', ids.slice(0, 8));
   const list = useMemo(() => {
     const k = foodKey(q);
-    return k ? foods.filter((f) => foodKey(f.name).includes(k)).slice(0, 12) : frequentFoods(foods, 8);
-  }, [foods, q]);
+    if (k) return foods.filter((f) => foodKey(f.name).includes(k)).slice(0, 12);
+    return chosen.length ? chosen : frequentFoods(foods, 8);
+  }, [foods, q, settings.frequentIds]);
   // Scaled portions are logged as their own entry and do not overwrite what the app remembers for 1 serving.
   const log = (f) => {
     const m = Number(portion);
@@ -428,15 +431,36 @@ export function FrequentPanel() {
         <Segmented options={PORTIONS} value={portion} onChange={setPortion} />
       </div>
       <input type="search" aria-label="Search my foods" placeholder="Search my foods..." value={q} onChange={(e) => setQ(e.target.value)} className={inputCls} />
+      <div className="flex items-center justify-between text-[11px] text-zinc-400">
+        <span>{chosen.length && !q ? `Your frequent list (${chosen.length})` : 'Automatic: your most-used foods'}</span>
+        {chosen.length > 0 && !q && <button type="button" className="text-zinc-500 hover:text-zinc-300" onClick={() => setChosen([])}>Use automatic</button>}
+      </div>
+      {chosen.length > 0 && !q && foods.some((f) => !chosen.some((c) => c.id === f.id)) && chosen.length < 8 && (
+        <select aria-label="Add a food to my frequent list" value="" onChange={(e) => e.target.value && setChosen([...chosen.map((c) => c.id), e.target.value])} className={inputCls}>
+          <option value="">+ Add a saved food...</option>
+          {foods.filter((f) => !chosen.some((c) => c.id === f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      )}
+      {chosen.length === 0 && !q && (
+        <select aria-label="Start my frequent list" value="" onChange={(e) => e.target.value && setChosen([e.target.value])} className={inputCls}>
+          <option value="">Choose your own frequent foods...</option>
+          {foods.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {list.map((f) => (
-          <button key={f.id} type="button" onClick={() => log(f)} className="text-left p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-emerald-500/50 active:scale-[0.99] transition">
+          <div key={f.id} className="relative">
+          {chosen.length > 0 && !q && (
+            <button type="button" aria-label={`Remove ${f.name} from my frequent list`} onClick={() => setChosen(chosen.filter((c) => c.id !== f.id).map((c) => c.id))} className="absolute right-1 top-1 z-10 rounded-full bg-zinc-900 px-1.5 text-[11px] text-zinc-500 hover:text-rose-300">×</button>
+          )}
+          <button type="button" onClick={() => log(f)} className="text-left p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-emerald-500/50 active:scale-[0.99] transition">
             <div className="text-xs font-medium text-zinc-100 line-clamp-1">{f.name}</div>
             <div className="text-[11px] text-zinc-400 mt-1 flex items-center justify-between">
               <span className="text-emerald-400 font-semibold">{f.protein}g P</span>
               <span>{f.calories} kcal</span>
             </div>
           </button>
+          </div>
         ))}
         {list.length === 0 && <p className="col-span-2 text-xs text-zinc-500">No saved food matches. Log it once and it is remembered.</p>}
       </div>
